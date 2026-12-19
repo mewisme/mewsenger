@@ -469,6 +469,32 @@ test('an agent message for a chat that is not in the list is reported, not typed
   assert.deepEqual(mcpResults(p), [{ kind: 'mcp_result', id: 7, ok: false, reason: 'thread_not_found' }]);
 });
 
+test('chat and message actions refuse names and ids they do not know', async () => {
+  const p = createPage();
+  p.window.__mewMcp({ id: 20, op: 'chat_action', thread: '1', name: 'eval' });
+  p.window.__mewMcp({ id: 21, op: 'chat_action', thread: '', name: 'mark_read' });
+  p.window.__mewMcp({ id: 22, op: 'message_action', thread: '1', message: '', name: 'unsend' });
+  p.window.__mewMcp({ id: 23, op: 'message_action', thread: '1', message: 'm1', name: 'react', emoji: 'x' });
+  p.window.__mewMcp({ id: 24, op: 'message_action', thread: '1', message: 'm1', name: '__proto__' });
+  p.window.__mewMcp({ id: 25, op: 'zoom', mode: 'sideways' });
+  p.window.__mewMcp({ id: 26, op: 'send_file', thread: '1', name: '../x.png', mime: 'image/png', data: 'AA==' });
+  p.window.__mewMcp({ id: 27, op: 'send_file', thread: '1', name: 'x.png', mime: 'text/html; x', data: 'AA==' });
+  await p.settle();
+  assert.deepEqual(
+    mcpResults(p).map(({ id, ok, reason }) => ({ id, ok, reason })).sort((a, b) => a.id - b.id),
+    [
+      { id: 20, ok: false, reason: 'unknown_action' },
+      { id: 21, ok: false, reason: 'invalid_thread' },
+      { id: 22, ok: false, reason: 'invalid_message' },
+      { id: 23, ok: false, reason: 'unknown_reaction' },
+      { id: 24, ok: false, reason: 'unknown_action' },
+      { id: 25, ok: false, reason: 'unknown_action' },
+      { id: 26, ok: false, reason: 'invalid_file' },
+      { id: 27, ok: false, reason: 'invalid_file' },
+    ],
+  );
+});
+
 test('bad agent arguments are answered with a reason', async () => {
   const p = createPage();
   p.window.__mewMcp({ id: 8, op: 'send', thread: '1', text: '', nonce: 'mcp-8' });
