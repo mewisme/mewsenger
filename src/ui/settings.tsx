@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { Bell, Info, RefreshCcw, Settings as SettingsIcon, ShieldCheck, Users } from "lucide-react";
+import { Bell, Bot, Info, RefreshCcw, Settings as SettingsIcon, ShieldCheck, Users } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useLanguageSetting, useT, type LanguageSetting, type MessageKey } from "@/i18n";
 import { AboutSection } from "@/ui/about-section";
 import { AccountsSection } from "@/ui/accounts-section";
-import type { BoolPreference, PreferenceControls, Preferences, Theme, UpdateSchedule } from "@/ui/preferences";
+import { AgentsSection } from "@/ui/agents-section";
+import {
+  HEADS_SIZES, HOTKEYS,
+  type BoolPreference, type PreferenceControls, type Preferences, type Theme, type UpdateSchedule,
+} from "@/ui/preferences";
 import { SettingRow, SwitchRow } from "@/ui/setting-row";
 import { UpdatesSection } from "@/ui/updates-section";
 
@@ -29,6 +33,7 @@ const TABS = [
   { value: "accounts", icon: Users, label: "settings.tab.accounts" },
   { value: "privacy", icon: ShieldCheck, label: "settings.tab.privacy" },
   { value: "notifications", icon: Bell, label: "settings.tab.notifications" },
+  { value: "agents", icon: Bot, label: "settings.tab.agents" },
   { value: "updates", icon: RefreshCcw, label: "settings.tab.updates" },
   { value: "about", icon: Info, label: "settings.tab.about" },
 ] as const satisfies readonly { value: string; icon: unknown; label: MessageKey }[];
@@ -111,6 +116,7 @@ export function Settings({ version }: { version: string }) {
     setPreference: (key, value) => save({ [key]: value }, "set_preference", { key, value }),
     setSchedule: (value: UpdateSchedule) =>
       save({ update_schedule: value }, "set_update_schedule", { value }),
+    setChoice: (key, value) => save({ [key]: value }, "set_choice_preference", { key, value }),
   };
 
   function setLaunchAtLogin(value: boolean) {
@@ -200,6 +206,36 @@ export function Settings({ version }: { version: string }) {
               <Section title={t("general.window")}>
                 <PrefSwitch controls={controls} pref="close_to_tray" id="pref-close-to-tray" fallback={false}
                   label={t("general.closeToTray")} hint={t("general.closeToTrayHint")} />
+                <PrefSwitch controls={controls} pref="flyout_on_tray_click" id="pref-flyout" fallback
+                  label={t("general.flyout")} hint={t("general.flyoutHint")} />
+                <PrefSwitch controls={controls} pref="chat_heads" id="pref-chat-heads" fallback={false}
+                  label={t("general.chatHeads")} hint={t("general.chatHeadsHint")} />
+                <SettingRow id="pref-heads-size" label={t("general.headsSize")} hint={t("general.headsSizeHint")}>
+                  <Select value={prefs?.heads_size ?? "medium"} disabled={prefs === null}
+                    onValueChange={(value) => controls.setChoice("heads_size", value)}>
+                    <SelectTrigger id="pref-heads-size" aria-label={t("general.headsSize")} className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {HEADS_SIZES.map((value) => (
+                        <SelectItem key={value} value={value}>{t(`general.headsSize.${value}`)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
+                <SettingRow id="pref-hotkey" label={t("general.hotkey")} hint={t("general.hotkeyHint")}>
+                  <Select value={prefs?.hotkey ?? "off"} disabled={prefs === null}
+                    onValueChange={(value) => controls.setChoice("hotkey", value)}>
+                    <SelectTrigger id="pref-hotkey" aria-label={t("general.hotkey")} className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {HOTKEYS.map((value) => (
+                        <SelectItem key={value} value={value}>{t(`general.hotkey.${value}`)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
                 <SwitchRow id="pref-autostart" label={t("general.autostart")} hint={t("general.autostartHint")}
                   checked={autostart ?? false} disabled={autostart === null} onChange={setLaunchAtLogin} />
               </Section>
@@ -239,6 +275,8 @@ export function Settings({ version }: { version: string }) {
               <Section title={t("privacy.title")} hint={t("privacy.hint")}>
                 <PrefSwitch controls={controls} pref="block_typing" id="pref-block-typing" fallback={false}
                   label={t("privacy.blockTyping")} hint={t("privacy.blockTypingHint")} />
+                <PrefSwitch controls={controls} pref="stay_unseen" id="pref-stay-unseen" fallback
+                  label={t("privacy.stayUnseen")} hint={t("privacy.stayUnseenHint")} />
                 <PrefSwitch controls={controls} pref="hide_avatars" id="pref-hide-avatars" fallback={false}
                   label={t("privacy.hideAvatars")} hint={t("privacy.hideAvatarsHint")} />
                 <PrefSwitch controls={controls} pref="redact_mode" id="pref-redact" fallback={false}
@@ -260,6 +298,9 @@ export function Settings({ version }: { version: string }) {
                   </Button>
                 </div>
               </Section>
+            </TabsContent>
+            <TabsContent value="agents" className="flex flex-col gap-4">
+              <AgentsSection {...controls} />
             </TabsContent>
             <TabsContent value="updates" className="flex flex-col gap-4">
               <UpdatesSection {...controls} />
