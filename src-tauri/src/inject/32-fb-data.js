@@ -104,7 +104,7 @@ const fbData = (() => {
       const { chats } = await unreadChats();
       return chats.map((chat) => String(int64(chat.threadKey)));
     },
-    // The unread chats, newest first, as the flyout and chat heads list them:
+    // The unread chats, newest first, as the chat heads list them:
     // { thread, title, snippet, picture, at, group }. A one-to-one chat is
     // keyed by the other person's id, so that contact names and draws it.
     async unreadSummaries(limit = 20) {
@@ -119,7 +119,7 @@ const fbData = (() => {
       if (!found) return null;
       return (await summarize(ReQL, db, [found], 1, () => false))[0];
     },
-    // The newest chats whether read or not, for the flyout's "recent" list;
+    // The newest chats whether read or not, for the main bubble of the heads;
     // `unread` says which of them are (muted chats are never unread here).
     async recentSummaries(limit = 15) {
       await fbModules.load(['MWPIsThreadUnread']).catch(() => {});

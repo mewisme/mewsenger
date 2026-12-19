@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-heads-action"
+description = "Enables the heads_action command without any pre-configured scope."
+commands.allow = ["heads_action"]
+
+[[permission]]
+identifier = "deny-heads-action"
+description = "Denies the heads_action command without any pre-configured scope."
+commands.deny = ["heads_action"]

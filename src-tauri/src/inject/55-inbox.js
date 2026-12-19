@@ -1,4 +1,4 @@
-// What the tray flyout and the chat heads list: the unread chats with name,
+// What the chat heads list: the unread chats with name,
 // last message and picture. Read from Messenger's database (see 32-fb-data),
 // or from the rows of the chat list where it does not answer. Sent only when
 // the list changed; syncUnread calls this on every change of the page, so it

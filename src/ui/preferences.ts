@@ -10,9 +10,6 @@ export type Hotkey = typeof HOTKEYS[number];
 export const HEADS_SIZES = ["small", "medium", "large"] as const;
 export type HeadsSize = typeof HEADS_SIZES[number];
 
-export const FLYOUT_MODES = ["unread", "recent"] as const;
-export type FlyoutMode = typeof FLYOUT_MODES[number];
-
 /** The ring around each chat head: one to three colours blended along an angle. */
 export interface Ring {
   enabled: boolean;
@@ -38,12 +35,10 @@ export interface Preferences {
   double_click_reply: boolean;
   trim_idle_memory: boolean;
   close_to_tray: boolean;
-  flyout_on_tray_click: boolean;
   chat_heads: boolean;
   heads_size: HeadsSize;
   heads_ring: Ring;
   close_to_heads: boolean;
-  flyout_mode: FlyoutMode;
   hotkey: Hotkey;
   check_on_start: boolean;
   auto_install: boolean;
@@ -67,6 +62,6 @@ export interface PreferenceControls {
   setPreference: (key: BoolPreference, value: boolean) => void;
   setSchedule: (value: UpdateSchedule) => void;
   /** Saves a preference that is one of a few named values. */
-  setChoice: (key: "hotkey" | "heads_size" | "flyout_mode", value: string) => void;
+  setChoice: (key: "hotkey" | "heads_size", value: string) => void;
   setRing: (ring: Ring) => void;
 }

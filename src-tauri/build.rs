@@ -62,7 +62,7 @@ fn main() {
             "list_inbox",
             "open_thread",
             "dismiss_head",
-            "flyout_action",
+            "heads_action",
             "mcp_info",
             "mcp_regenerate_token",
         ]),

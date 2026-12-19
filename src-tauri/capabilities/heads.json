@@ -11,6 +11,6 @@
     "allow-list-inbox",
     "allow-open-thread",
     "allow-dismiss-head",
-    "allow-flyout-action"
+    "allow-heads-action"
   ]
 }

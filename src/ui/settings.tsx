@@ -19,7 +19,7 @@ import { AboutSection } from "@/ui/about-section";
 import { AccountsSection } from "@/ui/accounts-section";
 import { AgentsSection } from "@/ui/agents-section";
 import {
-  FLYOUT_MODES, HEADS_SIZES, HOTKEYS,
+  HEADS_SIZES, HOTKEYS,
   type BoolPreference, type PreferenceControls, type Preferences, type Theme, type UpdateSchedule,
 } from "@/ui/preferences";
 import { HeadsRing } from "@/ui/heads-ring";
@@ -208,21 +208,6 @@ export function Settings({ version }: { version: string }) {
               <Section title={t("general.window")}>
                 <PrefSwitch controls={controls} pref="close_to_tray" id="pref-close-to-tray" fallback={false}
                   label={t("general.closeToTray")} hint={t("general.closeToTrayHint")} />
-                <PrefSwitch controls={controls} pref="flyout_on_tray_click" id="pref-flyout" fallback
-                  label={t("general.flyout")} hint={t("general.flyoutHint")} />
-                <SettingRow id="pref-flyout-mode" label={t("general.flyoutMode")} hint={t("general.flyoutModeHint")}>
-                  <Select value={prefs?.flyout_mode ?? "unread"} disabled={prefs === null}
-                    onValueChange={(value) => controls.setChoice("flyout_mode", value)}>
-                    <SelectTrigger id="pref-flyout-mode" aria-label={t("general.flyoutMode")} className="w-40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {FLYOUT_MODES.map((value) => (
-                        <SelectItem key={value} value={value}>{t(`general.flyoutMode.${value}`)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </SettingRow>
                 <PrefSwitch controls={controls} pref="chat_heads" id="pref-chat-heads" fallback={false}
                   label={t("general.chatHeads")} hint={t("general.chatHeadsHint")} />
                 <PrefSwitch controls={controls} pref="close_to_heads" id="pref-close-to-heads" fallback={false}

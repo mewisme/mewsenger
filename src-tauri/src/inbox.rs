@@ -1,12 +1,11 @@
-//! The unread chats Messenger pages report, and the two views that list them:
-//! the tray flyout and the floating chat heads. The pages send a bounded list
-//! (see inject/55-inbox.js); this module validates it, applies the privacy
-//! choices, and tells the views.
+//! The unread chats Messenger pages report, and the floating chat heads that
+//! list them. The pages send a bounded list (see inject/55-inbox.js); this
+//! module validates it, applies the privacy choices, and tells the heads.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -16,28 +15,16 @@ use tauri::{
 
 use std::sync::atomic::AtomicBool;
 
-use crate::prefs::{FlyoutMode, Prefs, Ring};
+use crate::prefs::{Prefs, Ring};
 use crate::shell::LocalKind;
 use crate::{accounts, desktop, notifications, shell};
 
-pub const FLYOUT: &str = "flyout";
 pub const HEADS: &str = "heads";
 
 const MAX_ITEMS: usize = 20;
-/// Chats the flyout lists in its "recent" mode.
-const MAX_RECENT: usize = 30;
 /// Bubbles drawn at once; the rest is one "+N" bubble.
 const MAX_HEADS: usize = 6;
 
-const FLYOUT_WIDTH: f64 = 340.0;
-const FLYOUT_HEIGHT: f64 = 440.0;
-const FLYOUT_MARGIN: f64 = 8.0;
-/// A click on the tray icon takes focus from the flyout, which hides it; the
-/// same click must not show it again.
-const FLYOUT_REOPEN_GUARD: Duration = Duration::from_millis(300);
-
-/// How long a hidden flyout is kept before its window is destroyed.
-const FLYOUT_KEEP: Duration = Duration::from_secs(60);
 const HEAD_GAP: f64 = 10.0;
 const HEAD_PADDING: f64 = 10.0;
 /// Sideways room around a bubble: enough for the close button that hangs off
@@ -71,23 +58,13 @@ pub struct Item {
     pub unread: bool,
 }
 
-/// What a view lists.
+/// What a list holds.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Source {
     /// Every unread chat.
     Unread,
-    /// The newest chats, read or not.
-    Recent,
     /// Unread chats as chat heads: closed heads and muted accounts left out.
     Heads,
-}
-
-/// What the tray flyout lists, as chosen in Settings.
-fn flyout_source(prefs: &Prefs) -> Source {
-    match prefs.flyout_mode {
-        FlyoutMode::Unread => Source::Unread,
-        FlyoutMode::Recent => Source::Recent,
-    }
 }
 
 /// Set while the main window was closed into chat heads: the bubbles stay on
@@ -132,8 +109,6 @@ pub struct View {
     pub more: usize,
     /// Diameter of a chat head, in logical pixels.
     pub size: u32,
-    /// What the flyout lists.
-    pub mode: FlyoutMode,
     /// The chat heads carry a bubble that brings the window back.
     pub launcher: bool,
     /// What that bubble shows: the chat last open in the account last shown.
@@ -216,7 +191,6 @@ fn entries(app: &AppHandle, source: Source) -> View {
         entries,
         more,
         size,
-        mode: prefs.flyout_mode,
         launcher,
         last,
         ring: prefs.heads_ring,
@@ -259,9 +233,8 @@ fn entries(app: &AppHandle, source: Source) -> View {
                 item: apply_privacy(item, &prefs),
             });
         }
-        let lists = if source == Source::Recent { &inbox.recent } else { &inbox.items };
-        for (account, items) in lists {
-            // A muted account has no chat heads; the flyout still lists it.
+        for (account, items) in &inbox.items {
+            // A muted account has no chat heads.
             if heads && config.is_muted(account) {
                 continue;
             }
@@ -293,8 +266,6 @@ fn entries(app: &AppHandle, source: Source) -> View {
     let more = if heads { all.len().saturating_sub(MAX_HEADS) } else { 0 };
     if heads {
         all.truncate(MAX_HEADS);
-    } else if source == Source::Recent {
-        all.truncate(MAX_RECENT);
     }
     if let Some(entry) = last.as_mut() {
         entry.account_name = account_label(app, &entry.account);
@@ -525,10 +496,8 @@ fn dismiss_all(app: &AppHandle) {
     changed(app);
 }
 
-/// Pushes the lists to the views that exist and shows or hides the heads.
+/// Shows, resizes or hides the heads to match the lists.
 pub fn changed(app: &AppHandle) {
-    let source = flyout_source(&crate::prefs::current(app));
-    let _ = app.emit_to(FLYOUT, "inbox-changed", entries(app, source));
     sync_heads(app);
 }
 
@@ -555,50 +524,27 @@ pub fn leave_heads(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Where a flyout of `size` goes so that it sits against the tray icon at
-/// `anchor` (x, y, width, height, physical) inside the monitor `screen`: above
-/// the icon when the icon is in the lower half of the screen, below it
-/// otherwise, centred on it and kept on the screen.
-pub fn flyout_origin(
-    anchor: (f64, f64, f64, f64),
-    size: (f64, f64),
-    screen: (f64, f64, f64, f64),
-    margin: f64,
-) -> (i32, i32) {
-    let (ax, ay, aw, ah) = anchor;
-    let (w, h) = size;
-    let (sx, sy, sw, sh) = screen;
-    let x = (ax + aw / 2.0 - w / 2.0).clamp(sx + margin, (sx + sw - w - margin).max(sx + margin));
-    let above = ay + ah / 2.0 > sy + sh / 2.0;
-    let y = if above { ay - h - margin } else { ay + ah + margin };
-    let y = y.clamp(sy + margin, (sy + sh - h - margin).max(sy + margin));
-    (x.round() as i32, y.round() as i32)
-}
-
-static FLYOUT_LOCK: Mutex<Option<Instant>> = Mutex::new(None);
 static HEADS_LOCK: Mutex<()> = Mutex::new(());
 static HEADS_MOVES: AtomicU64 = AtomicU64::new(0);
 
-/// A `bubble` window is the chat heads': no focus (they appear while the user
-/// works in another program and must not pull the keyboard away from it), a
+/// The chat heads' window: no focus (they appear while the user works in
+/// another program and must not pull the keyboard away from it), a
 /// see-through background and no frame shadow, so only the avatars show.
 fn local_window(
     app: &AppHandle,
     label: &str,
     view: &str,
     size: (f64, f64),
-    bubble: bool,
 ) -> tauri::Result<WebviewWindow> {
-    let takes_focus = !bubble;
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?view={view}").into()))
         .title("Mewsenger")
-        .focused(takes_focus)
-        .focusable(takes_focus)
-        .transparent(bubble)
-        .shadow(!bubble)
+        .focused(false)
+        .focusable(false)
+        .transparent(true)
+        .shadow(false)
         .inner_size(size.0, size.1)
         .decorations(false)
         .resizable(false)
@@ -607,93 +553,6 @@ fn local_window(
         .visible(false)
         .on_navigation(shell::local_asset_url)
         .build()
-}
-
-/// The tray icon was clicked: shows the flyout beside it, or hides it.
-/// `anchor` is the icon's rectangle in physical pixels.
-pub fn toggle_flyout(app: &AppHandle, anchor: (f64, f64, f64, f64)) {
-    let app = app.clone();
-    // WebView2 creation from an event callback can block the event loop.
-    std::thread::spawn(move || {
-        let Ok(mut hidden_at) = FLYOUT_LOCK.lock() else {
-            return;
-        };
-        if let Some(window) = app.get_webview_window(FLYOUT) {
-            if window.is_visible().unwrap_or(false) {
-                let _ = window.hide();
-                *hidden_at = Some(Instant::now());
-                return;
-            }
-        }
-        if hidden_at.is_some_and(|at| at.elapsed() < FLYOUT_REOPEN_GUARD) {
-            return;
-        }
-        let window = match local_window(&app, FLYOUT, "flyout", (FLYOUT_WIDTH, FLYOUT_HEIGHT), false) {
-            Ok(window) => window,
-            Err(error) => {
-                eprintln!("could not open the flyout: {error}");
-                return;
-            }
-        };
-        let scale = window.scale_factor().unwrap_or(1.0);
-        let size = (FLYOUT_WIDTH * scale, FLYOUT_HEIGHT * scale);
-        let screen = app
-            .monitor_from_point(anchor.0, anchor.1)
-            .ok()
-            .flatten()
-            .map(|m| {
-                (
-                    f64::from(m.position().x),
-                    f64::from(m.position().y),
-                    f64::from(m.size().width),
-                    f64::from(m.size().height),
-                )
-            })
-            .unwrap_or((0.0, 0.0, f64::MAX / 4.0, f64::MAX / 4.0));
-        let (x, y) = flyout_origin(anchor, size, screen, FLYOUT_MARGIN * scale);
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-        let source = flyout_source(&crate::prefs::current(&app));
-        let _ = app.emit_to(FLYOUT, "inbox-changed", entries(&app, source));
-        let _ = window.show();
-        let _ = window.set_focus();
-    });
-}
-
-pub fn hide_flyout(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(FLYOUT) {
-        if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
-            if let Ok(mut hidden_at) = FLYOUT_LOCK.lock() {
-                *hidden_at = Some(Instant::now());
-            }
-            destroy_flyout_later(app);
-        }
-    }
-}
-
-/// A flyout nobody opened again for a while gives its web process back.
-fn destroy_flyout_later(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(FLYOUT_KEEP);
-        let Ok(hidden_at) = FLYOUT_LOCK.lock() else {
-            return;
-        };
-        // Shown again since, or hidden again later (that hide has its own timer).
-        if hidden_at.is_none_or(|at| at.elapsed() < FLYOUT_KEEP) {
-            return;
-        }
-        if let Some(window) = app.get_webview_window(FLYOUT) {
-            if !window.is_visible().unwrap_or(false) {
-                let _ = window.destroy();
-            }
-        }
-    });
-}
-
-/// The flyout lost focus: closes it like a menu.
-pub fn flyout_blurred(app: &AppHandle) {
-    hide_flyout(app);
 }
 
 /// Whether the chat heads should be on screen now: the main window is not in
@@ -728,7 +587,7 @@ pub fn sync_heads(app: &AppHandle) {
         let size = f64::from(view.size);
         let width = heads_width(size);
         let height = heads_height(head_slots(&view), size);
-        let window = match local_window(&app, HEADS, "heads", (width, height), true) {
+        let window = match local_window(&app, HEADS, "heads", (width, height)) {
             Ok(window) => window,
             Err(error) => {
                 eprintln!("could not open the chat heads: {error}");
@@ -883,16 +742,11 @@ fn views(webview: &tauri::Webview, kinds: &[LocalKind]) -> Result<LocalKind, Str
 
 #[tauri::command]
 pub fn list_inbox(webview: tauri::Webview, app: AppHandle) -> Result<View, String> {
-    let kind = views(&webview, &[LocalKind::Flyout, LocalKind::Heads])?;
-    let source = if kind == LocalKind::Heads {
-        Source::Heads
-    } else {
-        flyout_source(&crate::prefs::current(&app))
-    };
-    Ok(entries(&app, source))
+    views(&webview, &[LocalKind::Heads])?;
+    Ok(entries(&app, Source::Heads))
 }
 
-/// Shows a chat from the flyout or a head.
+/// Shows the chat of a head.
 #[tauri::command]
 pub fn open_thread(
     webview: tauri::Webview,
@@ -900,10 +754,9 @@ pub fn open_thread(
     account: String,
     thread: String,
 ) -> Result<(), String> {
-    views(&webview, &[LocalKind::Flyout, LocalKind::Heads])?;
+    views(&webview, &[LocalKind::Heads])?;
     desktop::open_thread(&app, &account, &thread)?;
     dismiss(&app, &account, &thread);
-    hide_flyout(&app);
     Ok(())
 }
 
@@ -919,16 +772,13 @@ pub fn dismiss_head(
     Ok(())
 }
 
-/// The flyout's footer: "open" brings the main window up, "settings" opens Settings.
+/// The heads' own buttons: "open" brings the main window up, "leave" closes the heads.
 #[tauri::command]
-pub fn flyout_action(webview: tauri::Webview, app: AppHandle, action: String) -> Result<(), String> {
-    views(&webview, &[LocalKind::Flyout, LocalKind::Heads])?;
-    hide_flyout(&app);
+pub fn heads_action(webview: tauri::Webview, app: AppHandle, action: String) -> Result<(), String> {
+    views(&webview, &[LocalKind::Heads])?;
     match action.as_str() {
         "open" => desktop::show_main(&app),
-        "settings" => shell::open_settings(&app),
         "leave" => leave_heads(&app),
-        "close" => {}
         _ => return Err("unknown action".into()),
     }
     Ok(())
@@ -998,21 +848,6 @@ mod tests {
     }
 
     #[test]
-    fn flyout_sits_against_the_tray_icon_and_stays_on_screen() {
-        let screen = (0.0, 0.0, 1920.0, 1080.0);
-        // Icon in the bottom-right corner: the flyout opens above it.
-        let (x, y) = flyout_origin((1800.0, 1040.0, 24.0, 40.0), (340.0, 440.0), screen, 8.0);
-        assert_eq!(x, 1920 - 340 - 8);
-        assert_eq!(y, 1040 - 440 - 8);
-        // Icon in the middle of a bottom taskbar: centred on it.
-        let (x, _) = flyout_origin((960.0, 1040.0, 24.0, 40.0), (340.0, 440.0), screen, 8.0);
-        assert_eq!(x, 960 + 12 - 170);
-        // A taskbar at the top: the flyout opens below the icon.
-        let (_, y) = flyout_origin((960.0, 0.0, 24.0, 40.0), (340.0, 440.0), screen, 8.0);
-        assert_eq!(y, 48);
-    }
-
-    #[test]
     fn heads_window_has_room_for_every_bubble() {
         assert_eq!(heads_height(1, 56.0), 2.0 * HEAD_PADDING + 56.0);
         assert_eq!(
@@ -1027,7 +862,6 @@ mod tests {
             ],
             more: 4,
             size: 56,
-            mode: FlyoutMode::Unread,
             launcher: true,
             last: None,
             ring: Ring::default(),
@@ -1114,13 +948,5 @@ mod tests {
         assert_eq!(dock((3000, 700), size, second), (1920 + 1280 - 68, 720 + 100 - 200));
         // A window taller than the area is held at the top rather than leaving it upward.
         assert_eq!(dock((0, 50), (68, 900), (0, 0, 1920, 600)), (0, 0));
-    }
-
-    #[test]
-    fn the_flyout_lists_what_the_setting_says() {
-        let mut prefs = Prefs::default();
-        assert_eq!(flyout_source(&prefs), Source::Unread);
-        prefs.flyout_mode = FlyoutMode::Recent;
-        assert_eq!(flyout_source(&prefs), Source::Recent);
     }
 }

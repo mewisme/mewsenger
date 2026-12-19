@@ -137,25 +137,6 @@ impl Hotkey {
     }
 }
 
-/// What the tray flyout lists.
-#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
-#[serde(rename_all = "snake_case")]
-pub enum FlyoutMode {
-    #[default]
-    Unread,
-    Recent,
-}
-
-impl FlyoutMode {
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "unread" => Some(Self::Unread),
-            "recent" => Some(Self::Recent),
-            _ => None,
-        }
-    }
-}
-
 /// The ring drawn around each chat head: one to three colours, blended along
 /// an angle when there is more than one.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -248,15 +229,12 @@ pub struct Prefs {
     pub trim_idle_memory: bool,
     /// Closing the main window hides it to the tray instead of quitting.
     pub close_to_tray: bool,
-    /// A click on the tray icon opens the list of unread chats.
-    pub flyout_on_tray_click: bool,
     /// Floating bubbles for unread chats while the app is not in front.
     pub chat_heads: bool,
     pub heads_size: HeadsSize,
     pub heads_ring: Ring,
     /// Closing the window leaves chat heads on screen instead of hiding it.
     pub close_to_heads: bool,
-    pub flyout_mode: FlyoutMode,
     pub hotkey: Hotkey,
     /// Where the chat heads were left (physical pixels); not a setting.
     pub heads_pos: Option<(i32, i32)>,
@@ -296,12 +274,10 @@ impl Default for Prefs {
             double_click_reply: false,
             trim_idle_memory: true,
             close_to_tray: false,
-            flyout_on_tray_click: true,
             chat_heads: false,
             heads_size: HeadsSize::Medium,
             heads_ring: Ring::default(),
             close_to_heads: false,
-            flyout_mode: FlyoutMode::Unread,
             hotkey: Hotkey::Off,
             heads_pos: None,
             check_on_start: true,
@@ -401,7 +377,6 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "double_click_reply" => prefs.double_click_reply = value,
         "trim_idle_memory" => prefs.trim_idle_memory = value,
         "close_to_tray" => prefs.close_to_tray = value,
-        "flyout_on_tray_click" => prefs.flyout_on_tray_click = value,
         "chat_heads" => prefs.chat_heads = value,
         "close_to_heads" => prefs.close_to_heads = value,
         "check_on_start" => prefs.check_on_start = value,
@@ -449,7 +424,6 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     match key {
         "hotkey" => next.hotkey = Hotkey::parse(value).ok_or("unknown shortcut")?,
         "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
-        "flyout_mode" => next.flyout_mode = FlyoutMode::parse(value).ok_or("unknown list")?,
         _ => return Err("unknown preference".into()),
     }
     // A key another program holds is refused before anything is saved.
@@ -463,7 +437,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
-    if key == "heads_size" || key == "flyout_mode" {
+    if key == "heads_size" {
         crate::inbox::changed(app);
     }
     Ok(next)
@@ -795,8 +769,6 @@ mod tests {
         assert!(!Ring { angle: 360, ..Ring::default() }.valid());
         assert!(!Ring { count: 0, ..Ring::default() }.valid());
         assert!(!Ring { count: 4, ..Ring::default() }.valid());
-        assert_eq!(FlyoutMode::parse("recent"), Some(FlyoutMode::Recent));
-        assert_eq!(FlyoutMode::parse("all"), None);
     }
 
     #[test]

@@ -92,7 +92,7 @@ function Launcher({ size, ring, last }: { size: number; ring: Ring; last: InboxE
   const handlers = usePressOrDrag(() => {
     const request = last
       ? invoke("open_thread", { account: last.account, thread: last.thread })
-      : invoke("flyout_action", { action: "open" });
+      : invoke("heads_action", { action: "open" });
     void request.catch(() => {});
   });
   const name = last ? chatTitle(last, t) : t("inbox.restore");
@@ -108,7 +108,7 @@ function Launcher({ size, ring, last }: { size: number; ring: Ring; last: InboxE
         </Circle>
       </button>
       <button type="button" aria-label={t("inbox.leave")} title={t("inbox.leave")} className={CLOSE_BUTTON}
-        onClick={() => void invoke("flyout_action", { action: "leave" }).catch(() => {})}>
+        onClick={() => void invoke("heads_action", { action: "leave" }).catch(() => {})}>
         <X className="size-3" />
       </button>
     </div>
@@ -140,7 +140,7 @@ export function Heads() {
         <button type="button" aria-label={t("inbox.more", { count: more })} title={t("inbox.more", { count: more })}
           style={{ width: size, height: size }}
           className="flex items-center justify-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground shadow-md"
-          onClick={() => void invoke("flyout_action", { action: "open" }).catch(() => {})}>
+          onClick={() => void invoke("heads_action", { action: "open" }).catch(() => {})}>
           +{more}
         </button>
       )}

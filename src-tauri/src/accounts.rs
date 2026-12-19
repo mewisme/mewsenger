@@ -24,7 +24,7 @@ pub struct Account {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
     /// No toasts, tab alerts or chat heads for this account; its unread count
-    /// and the flyout stay.
+    /// stays.
     #[serde(default, skip_serializing_if = "is_false")]
     pub muted: bool,
 }

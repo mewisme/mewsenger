@@ -108,7 +108,7 @@ pub fn run() {
             inbox::list_inbox,
             inbox::open_thread,
             inbox::dismiss_head,
-            inbox::flyout_action,
+            inbox::heads_action,
             mcp::mcp_info,
             mcp::mcp_regenerate_token
         ])

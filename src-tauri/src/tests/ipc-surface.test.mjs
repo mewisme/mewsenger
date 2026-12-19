@@ -97,7 +97,7 @@ test('account and tab commands reach only the views that use them', () => {
 // connections and probes whether Messenger answers, downloads fetch a photo
 // the browser would not save, and the account part fetches the user's own
 // picture to shrink it for the tab, and the inbox part fetches the pictures of
-// chats the same way, since the chat heads and the flyout cannot load them.
+// chats the same way, since the chat heads cannot load them.
 const MAY_USE_SOCKETS = new Set(['80-privacy-typing.js', '90-recover.js']);
 const MAY_FETCH = new Set(['55-inbox.js', '56-account-name.js', '90-recover.js', '94-downloads.js']);
 
@@ -110,19 +110,14 @@ test('injected page scripts touch network primitives only where listed', () => {
   }
 });
 
-test('the flyout and the chat heads get only the inbox commands they use', () => {
-  assert.deepEqual(byId('flyout').webviews, ['flyout']);
-  assert.deepEqual(byId('flyout').permissions, [
-    'core:event:allow-listen', 'core:event:allow-unlisten',
-    'allow-list-inbox', 'allow-open-thread', 'allow-flyout-action',
-  ]);
+test('the chat heads get only the inbox commands they use', () => {
   assert.deepEqual(byId('heads').webviews, ['heads']);
   assert.deepEqual(byId('heads').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
-    'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-flyout-action',
+    'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-heads-action',
   ]);
   for (const capability of capabilities) {
-    if (capability.identifier === 'flyout' || capability.identifier === 'heads') continue;
-    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|flyout-action/.test(p)), capability.identifier);
+    if (capability.identifier === 'heads') continue;
+    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|heads-action/.test(p)), capability.identifier);
   }
 });

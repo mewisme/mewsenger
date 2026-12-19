@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Translate } from "@/i18n";
-import type { FlyoutMode, Ring } from "@/ui/preferences";
+import type { Ring } from "@/ui/preferences";
 
 /** An unread chat as the app lists it (see src-tauri/src/inbox.rs). */
 export interface InboxEntry {
@@ -25,8 +25,6 @@ export interface InboxView {
   more: number;
   /** Diameter of a chat head, in pixels. */
   size: number;
-  /** What the flyout lists. */
-  mode: FlyoutMode;
   /** The chat heads carry a bubble that brings the window back. */
   launcher: boolean;
   /** The chat last open in the account last shown; null draws the app icon. */
@@ -38,7 +36,7 @@ const NO_RING: Ring = {
   enabled: false, width: 3, angle: 135, count: 2,
   colors: [[236, 72, 153], [139, 92, 246], [59, 130, 246]],
 };
-const EMPTY: InboxView = { entries: [], more: 0, size: 56, mode: "unread", launcher: false, last: null, ring: NO_RING };
+const EMPTY: InboxView = { entries: [], more: 0, size: 56, launcher: false, last: null, ring: NO_RING };
 
 function isView(value: unknown): value is InboxView {
   return typeof value === "object" && value !== null && Array.isArray((value as InboxView).entries);

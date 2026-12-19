@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::{accounts, notifications};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    tray::{TrayIconBuilder, TrayIconEvent},
     App, AppHandle, Manager, Window, WindowEvent,
 };
 use tauri_plugin_notification::NotificationExt;
@@ -56,7 +56,7 @@ fn navigate_thread(app: &AppHandle, account: &str, url: &tauri::Url) -> Option<(
     Some(())
 }
 
-/// Shows a conversation of `account` from the flyout or a chat head.
+/// Shows a conversation of `account` from a chat head.
 pub(crate) fn open_thread(app: &AppHandle, account: &str, thread: &str) -> Result<(), String> {
     if accounts::snapshot(app).account(account).is_none() {
         return Err("unknown account".into());
@@ -210,27 +210,10 @@ pub fn setup(app: &mut App) -> tauri::Result<()> {
         .tooltip("Mewsenger")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_tray_icon_event(|tray, event| match event {
-            TrayIconEvent::DoubleClick { .. } => show_main(tray.app_handle()),
-            TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                rect,
-                ..
-            } if crate::prefs::current(tray.app_handle()).flyout_on_tray_click => {
-                let scale = tray
-                    .app_handle()
-                    .get_window(MAIN)
-                    .and_then(|window| window.scale_factor().ok())
-                    .unwrap_or(1.0);
-                let position = rect.position.to_physical::<f64>(scale);
-                let size = rect.size.to_physical::<f64>(scale);
-                crate::inbox::toggle_flyout(
-                    tray.app_handle(),
-                    (position.x, position.y, size.width, size.height),
-                );
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::DoubleClick { .. } = event {
+                show_main(tray.app_handle());
             }
-            _ => {}
         });
     if let Some(icon) = icon {
         tray = tray.icon(icon);
@@ -255,10 +238,6 @@ pub fn set_tray_tooltip(app: &AppHandle, unread: usize) {
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match (window.label(), event) {
-        (crate::inbox::FLYOUT, WindowEvent::Focused(false)) => {
-            crate::inbox::flyout_blurred(window.app_handle());
-            return;
-        }
         (crate::inbox::HEADS, WindowEvent::Moved(position)) => {
             crate::inbox::heads_moved(window.app_handle(), *position);
             return;
