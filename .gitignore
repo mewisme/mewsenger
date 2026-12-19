@@ -29,5 +29,5 @@ coverage
 /key.pub.bak
 src-tauri/key
 
-# Local notes
-/docs/
+# Personal native client experiments (not part of the app)
+/native/
