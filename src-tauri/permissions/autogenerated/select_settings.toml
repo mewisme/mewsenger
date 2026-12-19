@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-select-settings"
+description = "Enables the select_settings command without any pre-configured scope."
+commands.allow = ["select_settings"]
+
+[[permission]]
+identifier = "deny-select-settings"
+description = "Denies the select_settings command without any pre-configured scope."
+commands.deny = ["select_settings"]
