@@ -40,11 +40,17 @@ const FLYOUT_REOPEN_GUARD: Duration = Duration::from_millis(300);
 const FLYOUT_KEEP: Duration = Duration::from_secs(60);
 const HEAD_GAP: f64 = 10.0;
 const HEAD_PADDING: f64 = 10.0;
-/// Room beside the bubbles for the unread badge that overhangs them.
+/// Sideways room around a bubble: enough for the close button that hangs off
+/// its corner, so a docked bubble sits almost against the screen edge.
+const HEAD_SIDE: f64 = 6.0;
 fn heads_width(size: f64) -> f64 {
-    size + 2.0 * HEAD_PADDING + 8.0
+    size + 2.0 * HEAD_SIDE
 }
-const HEADS_SAVE_DELAY: Duration = Duration::from_millis(600);
+/// The window has stopped moving when no move came for this long.
+const HEADS_SETTLE: Duration = Duration::from_millis(180);
+/// How the window glides to its edge.
+const DOCK_STEPS: u32 = 10;
+const DOCK_STEP: Duration = Duration::from_millis(14);
 
 fn yes() -> bool {
     true
@@ -713,6 +719,10 @@ pub fn sync_heads(app: &AppHandle) {
         };
         let first_show = !window.is_visible().unwrap_or(false);
         let _ = window.set_size(LogicalSize::new(width, height));
+        // A taller stack must not run off the bottom of the screen.
+        if !first_show {
+            dock_heads(&app, &window, false);
+        }
         if first_show {
             place_heads(&app, &window, width, height);
             let _ = app.emit_to(HEADS, "inbox-changed", view.clone());
@@ -739,24 +749,105 @@ fn place_heads(app: &AppHandle, window: &WebviewWindow, width: f64, height: f64)
             let screen_width = f64::from(m.size().width);
             let screen_height = f64::from(m.size().height);
             (
-                m.position().x + (screen_width - (width + 8.0) * scale) as i32,
+                m.position().x + (screen_width - width * scale) as i32,
                 m.position().y + ((screen_height - height * scale) / 3.0) as i32,
             )
         })
     });
     let _ = window.set_position(PhysicalPosition::new(x, y));
+    // Wherever it was left, it opens against a side and inside the screen.
+    dock_heads(app, window, false);
 }
 
-/// The heads window moved (dragged, or placed): remembers where once it stops.
-pub fn heads_moved(app: &AppHandle, position: PhysicalPosition<i32>) {
+/// Where a window of `size` (width, height) at `pos` rests on `area` (x, y,
+/// width, height): against the nearer side, and no higher or lower than the
+/// area. It never leaves the area, however it was dropped.
+pub fn dock(pos: (i32, i32), size: (i32, i32), area: (i32, i32, i32, i32)) -> (i32, i32) {
+    let (ax, ay, aw, ah) = area;
+    let (w, h) = size;
+    let left = pos.0 + w / 2 < ax + aw / 2;
+    let x = if left { ax } else { (ax + aw - w).max(ax) };
+    let y = pos.1.clamp(ay, (ay + ah - h).max(ay));
+    (x, y)
+}
+
+/// The screen area (without the taskbar) the window mostly lies on; the
+/// primary screen when it lies on none.
+fn work_area_of(app: &AppHandle, pos: (i32, i32), size: (i32, i32)) -> Option<(i32, i32, i32, i32)> {
+    let centre = (f64::from(pos.0 + size.0 / 2), f64::from(pos.1 + size.1 / 2));
+    let monitor = app
+        .monitor_from_point(centre.0, centre.1)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    let area = monitor.work_area();
+    Some((
+        area.position.x,
+        area.position.y,
+        i32::try_from(area.size.width).ok()?,
+        i32::try_from(area.size.height).ok()?,
+    ))
+}
+
+/// Set while the window glides to its edge, so that its own moves are not
+/// taken for the user dragging it.
+static DOCKING: AtomicBool = AtomicBool::new(false);
+
+/// Puts the heads window against the nearer screen side, inside the screen;
+/// glides there when `animate`, jumps otherwise.
+fn dock_heads(app: &AppHandle, window: &WebviewWindow, animate: bool) {
+    let (Ok(pos), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return;
+    };
+    let (Ok(w), Ok(h)) = (i32::try_from(size.width), i32::try_from(size.height)) else {
+        return;
+    };
+    let from = (pos.x, pos.y);
+    let Some(area) = work_area_of(app, from, (w, h)) else {
+        return;
+    };
+    let to = dock(from, (w, h), area);
+    if to == from {
+        return;
+    }
+    if !animate {
+        let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
+        return;
+    }
+    DOCKING.store(true, Ordering::Release);
+    for step in 1..=DOCK_STEPS {
+        let t = f64::from(step) / f64::from(DOCK_STEPS);
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let x = from.0 + (f64::from(to.0 - from.0) * eased).round() as i32;
+        let y = from.1 + (f64::from(to.1 - from.1) * eased).round() as i32;
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+        std::thread::sleep(DOCK_STEP);
+    }
+    let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
+    DOCKING.store(false, Ordering::Release);
+}
+
+/// The heads window moved (dragged, or placed): once it stops it glides to
+/// the nearer screen side, and its place is remembered.
+pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
+    if DOCKING.load(Ordering::Acquire) {
+        return;
+    }
     let generation = HEADS_MOVES.fetch_add(1, Ordering::AcqRel) + 1;
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(HEADS_SAVE_DELAY);
+        std::thread::sleep(HEADS_SETTLE);
         if HEADS_MOVES.load(Ordering::Acquire) != generation {
             return;
         }
-        let place = (position.x, position.y);
+        let Some(window) = app.get_webview_window(HEADS) else {
+            return;
+        };
+        dock_heads(&app, &window, true);
+        let Ok(rest) = window.outer_position() else {
+            return;
+        };
+        let place = (rest.x, rest.y);
         if crate::prefs::current(&app).heads_pos != Some(place) {
             if let Err(error) = crate::prefs::set_heads_pos(&app, place) {
                 eprintln!("could not save the chat heads place: {error}");
@@ -957,6 +1048,25 @@ mod tests {
         let back: HashMap<String, LastChat> =
             serde_json::from_str(&serde_json::to_string(&stored).unwrap()).unwrap();
         assert_eq!(back, stored);
+    }
+
+    #[test]
+    fn the_heads_rest_against_the_nearer_side_and_never_leave_the_screen() {
+        let area = (0, 0, 1920, 1040);
+        let size = (68, 200);
+        // Dropped on the left half: against the left edge, same height.
+        assert_eq!(dock((500, 300), size, area), (0, 300));
+        // On the right half: flush with the right edge.
+        assert_eq!(dock((1200, 300), size, area), (1920 - 68, 300));
+        // Dropped half off the top, the bottom or either side: pulled back in.
+        assert_eq!(dock((-40, -90), size, area), (0, 0));
+        assert_eq!(dock((1900, 1000), size, area), (1920 - 68, 1040 - 200));
+        // A second screen to the right with its own offset.
+        let second = (1920, 100, 1280, 720);
+        assert_eq!(dock((2100, 50), size, second), (1920, 100));
+        assert_eq!(dock((3000, 700), size, second), (1920 + 1280 - 68, 720 + 100 - 200));
+        // A window taller than the area is held at the top rather than leaving it upward.
+        assert_eq!(dock((0, 50), (68, 900), (0, 0, 1920, 600)), (0, 0));
     }
 
     #[test]
