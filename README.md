@@ -1,7 +1,4 @@
 <div align="center">
-**Agents**
-- An optional local MCP server lets an AI agent read state, open chats and, if you allow it, send messages. Every permission is off until you switch it on. See [Connect an agent](docs/MCP.md).
-
 
 <img src="src-tauri/icons/128x128.png" alt="Mewsenger" width="96" height="96" />
 
@@ -45,6 +42,9 @@ Mewsenger wraps the Messenger web app (`messenger.com`) in a small native shell 
 - Wide screens are filled instead of centring Messenger in a 2560 px column.
 - Idle tabs give memory back, and a stuck or sleeping page reloads itself.
 - Photo and video downloads are saved from the page, with a reveal-in-Explorer button when done.
+
+**Agents**
+- An optional local MCP server lets an AI agent read state, open chats and, if you allow it, send messages. Every permission is off until you switch it on. See [Connect an agent](docs/MCP.md).
 
 **Updates**
 - Signed updates from GitHub Releases: check on start, on a schedule (hourly to monthly, even or odd days) and optionally install by themselves.
