@@ -2,6 +2,38 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.3.0](https://github.com/mewisme/mewsenger/compare/v0.2.2...v0.3.0) - 2026-12-19
+
+### Features
+
+- **mcp:** more tools, resources, prompts and live updates ([9d8d438](https://github.com/mewisme/mewsenger/commit/9d8d438))
+- **mcp:** stream subscriptions through the stdio bridge ([4f7aa99](https://github.com/mewisme/mewsenger/commit/4f7aa99))
+- **mcp:** chat and message actions in the page bridge ([d73e8dc](https://github.com/mewisme/mewsenger/commit/d73e8dc))
+- show the chat last open in the last used tab as the main bubble ([97c99ee](https://github.com/mewisme/mewsenger/commit/97c99ee))
+- dock the chat heads to the nearer screen side and keep them on screen ([aebc5b5](https://github.com/mewisme/mewsenger/commit/aebc5b5))
+- **chat-heads:** close into chat heads, ring colours and last-chat bubble ([d854d38](https://github.com/mewisme/mewsenger/commit/d854d38))
+- **avatar:** solid avatars and the app icon for groups without a picture ([c9e0513](https://github.com/mewisme/mewsenger/commit/c9e0513))
+- **mcp:** local MCP server with permission tiers and stdio entry ([5559399](https://github.com/mewisme/mewsenger/commit/5559399))
+- **mcp:** Agents tab in Settings ([b947851](https://github.com/mewisme/mewsenger/commit/b947851))
+- **mcp:** page bridge for agent requests ([8448d8f](https://github.com/mewisme/mewsenger/commit/8448d8f))
+
+### Bug fixes
+
+- **downloads:** add the download helpers the MCP tools call ([27e8109](https://github.com/mewisme/mewsenger/commit/27e8109))
+- send chat pictures drawn by the page and find the person in encrypted chats ([785f032](https://github.com/mewisme/mewsenger/commit/785f032))
+- open toast conversations without reloading the page ([b725560](https://github.com/mewisme/mewsenger/commit/b725560))
+
+### Documentation
+
+- put the Agents section after Comfort in the README ([01b5357](https://github.com/mewisme/mewsenger/commit/01b5357))
+- **mcp:** guide for connecting an agent, and the new tools ([08d36f1](https://github.com/mewisme/mewsenger/commit/08d36f1))
+- add repository guidelines to AGENTS.md ([7bed6cb](https://github.com/mewisme/mewsenger/commit/7bed6cb))
+
+### Maintenance
+
+- track docs and ignore native client experiments ([b21dd22](https://github.com/mewisme/mewsenger/commit/b21dd22))
+- add generated select_settings permission ([bd72dda](https://github.com/mewisme/mewsenger/commit/bd72dda))
+
 ## [0.2.2](https://github.com/mewisme/mewsenger/compare/v0.2.1...v0.2.2) - 2026-11-22
 
 ### Features
