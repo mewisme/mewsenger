@@ -13,6 +13,7 @@
     "allow-set-theme-preference",
     "allow-set-update-schedule",
     "allow-set-choice-preference",
+    "allow-set-heads-ring",
     "allow-set-account-muted",
     "allow-open-project-link",
     "allow-get-update-state",

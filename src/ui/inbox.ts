@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Translate } from "@/i18n";
+import type { FlyoutMode, Ring } from "@/ui/preferences";
 
 /** An unread chat as the app lists it (see src-tauri/src/inbox.rs). */
 export interface InboxEntry {
@@ -14,6 +15,8 @@ export interface InboxEntry {
   /** Time of the last message, milliseconds since 1970. */
   at: number;
   group: boolean;
+  /** Whether the chat is unread; the "recent" list holds read chats too. */
+  unread: boolean;
 }
 
 export interface InboxView {
@@ -22,9 +25,20 @@ export interface InboxView {
   more: number;
   /** Diameter of a chat head, in pixels. */
   size: number;
+  /** What the flyout lists. */
+  mode: FlyoutMode;
+  /** The chat heads carry a bubble that brings the window back. */
+  launcher: boolean;
+  /** The chat last open in the account last shown; null draws the app icon. */
+  last: InboxEntry | null;
+  ring: Ring;
 }
 
-const EMPTY: InboxView = { entries: [], more: 0, size: 56 };
+const NO_RING: Ring = {
+  enabled: false, width: 3, angle: 135, count: 2,
+  colors: [[236, 72, 153], [139, 92, 246], [59, 130, 246]],
+};
+const EMPTY: InboxView = { entries: [], more: 0, size: 56, mode: "unread", launcher: false, last: null, ring: NO_RING };
 
 function isView(value: unknown): value is InboxView {
   return typeof value === "object" && value !== null && Array.isArray((value as InboxView).entries);
@@ -87,4 +101,12 @@ export function accountHue(account: string): number {
   let hash = 0;
   for (const char of account) hash = (hash * 31 + char.charCodeAt(0)) % 360;
   return hash;
+}
+
+/** CSS background of the ring: a solid colour, or colours blended along the chosen angle; null when there is no ring. */
+export function ringBackground(ring: Ring): string | null {
+  if (!ring.enabled || ring.width <= 0) return null;
+  const colors = ring.colors.slice(0, Math.min(Math.max(ring.count, 1), 3))
+    .map(([r, g, b]) => `rgb(${r} ${g} ${b})`);
+  return colors.length === 1 ? colors[0] : `linear-gradient(${ring.angle}deg, ${colors.join(", ")})`;
 }

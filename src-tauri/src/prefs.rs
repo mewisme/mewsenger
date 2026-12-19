@@ -137,6 +137,61 @@ impl Hotkey {
     }
 }
 
+/// What the tray flyout lists.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum FlyoutMode {
+    #[default]
+    Unread,
+    Recent,
+}
+
+impl FlyoutMode {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "unread" => Some(Self::Unread),
+            "recent" => Some(Self::Recent),
+            _ => None,
+        }
+    }
+}
+
+/// The ring drawn around each chat head: one to three colours, blended along
+/// an angle when there is more than one.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(default)]
+pub struct Ring {
+    pub enabled: bool,
+    /// Thickness in pixels.
+    pub width: u8,
+    /// Direction of the blend in degrees, 0 pointing up and turning clockwise.
+    pub angle: u16,
+    /// How many of `colors` are used.
+    pub count: u8,
+    pub colors: [[u8; 3]; 3],
+}
+
+impl Default for Ring {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            width: 3,
+            angle: 135,
+            count: 2,
+            colors: [[236, 72, 153], [139, 92, 246], [59, 130, 246]],
+        }
+    }
+}
+
+impl Ring {
+    pub const MAX_WIDTH: u8 = 8;
+
+    /// Whether every value is in the range the views can draw.
+    pub fn valid(&self) -> bool {
+        self.width <= Self::MAX_WIDTH && self.angle < 360 && (1..=3).contains(&self.count)
+    }
+}
+
 /// Size of the floating chat heads.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -198,6 +253,10 @@ pub struct Prefs {
     /// Floating bubbles for unread chats while the app is not in front.
     pub chat_heads: bool,
     pub heads_size: HeadsSize,
+    pub heads_ring: Ring,
+    /// Closing the window leaves chat heads on screen instead of hiding it.
+    pub close_to_heads: bool,
+    pub flyout_mode: FlyoutMode,
     pub hotkey: Hotkey,
     /// Where the chat heads were left (physical pixels); not a setting.
     pub heads_pos: Option<(i32, i32)>,
@@ -240,6 +299,9 @@ impl Default for Prefs {
             flyout_on_tray_click: true,
             chat_heads: false,
             heads_size: HeadsSize::Medium,
+            heads_ring: Ring::default(),
+            close_to_heads: false,
+            flyout_mode: FlyoutMode::Unread,
             hotkey: Hotkey::Off,
             heads_pos: None,
             check_on_start: true,
@@ -341,6 +403,7 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "close_to_tray" => prefs.close_to_tray = value,
         "flyout_on_tray_click" => prefs.flyout_on_tray_click = value,
         "chat_heads" => prefs.chat_heads = value,
+        "close_to_heads" => prefs.close_to_heads = value,
         "check_on_start" => prefs.check_on_start = value,
         "auto_install" => prefs.auto_install = value,
         "mcp_read" => prefs.mcp_read = value,
@@ -386,6 +449,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     match key {
         "hotkey" => next.hotkey = Hotkey::parse(value).ok_or("unknown shortcut")?,
         "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
+        "flyout_mode" => next.flyout_mode = FlyoutMode::parse(value).ok_or("unknown list")?,
         _ => return Err("unknown preference".into()),
     }
     // A key another program holds is refused before anything is saved.
@@ -399,10 +463,42 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
-    if key == "heads_size" {
+    if key == "heads_size" || key == "flyout_mode" {
         crate::inbox::changed(app);
     }
     Ok(next)
+}
+
+/// Saves the look of the chat heads' ring.
+pub fn set_ring(app: &AppHandle, ring: Ring) -> Result<Prefs, String> {
+    if !ring.valid() {
+        return Err("invalid ring".into());
+    }
+    let state = app.state::<Mutex<Prefs>>();
+    let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
+    let mut next = *guard;
+    next.heads_ring = ring;
+    save(app, &next).map_err(|error| {
+        eprintln!("could not save preferences: {error}");
+        "could not save preferences".to_string()
+    })?;
+    *guard = next;
+    drop(guard);
+    let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::inbox::changed(app);
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn set_heads_ring(
+    app: AppHandle,
+    webview: tauri::Webview,
+    ring: Ring,
+) -> Result<Prefs, String> {
+    if !trusted_settings_view(&webview) {
+        return Err("settings view required".into());
+    }
+    set_ring(&app, ring)
 }
 
 #[tauri::command]
@@ -690,6 +786,17 @@ mod tests {
         assert_eq!(HeadsSize::parse("large").map(HeadsSize::pixels), Some(64));
         assert_eq!(HeadsSize::parse("huge"), None);
         assert!(HeadsSize::Small.pixels() < HeadsSize::Medium.pixels());
+    }
+
+    #[test]
+    fn a_ring_outside_the_drawable_range_is_refused() {
+        assert!(Ring::default().valid());
+        assert!(!Ring { width: 9, ..Ring::default() }.valid());
+        assert!(!Ring { angle: 360, ..Ring::default() }.valid());
+        assert!(!Ring { count: 0, ..Ring::default() }.valid());
+        assert!(!Ring { count: 4, ..Ring::default() }.valid());
+        assert_eq!(FlyoutMode::parse("recent"), Some(FlyoutMode::Recent));
+        assert_eq!(FlyoutMode::parse("all"), None);
     }
 
     #[test]

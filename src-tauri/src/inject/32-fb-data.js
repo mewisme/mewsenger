@@ -42,6 +42,32 @@ const fbData = (() => {
     return { ReQL, db, chats: all.filter((chat) => isUnread(chat) && !isMuted(chat)) };
   };
 
+  // The newest `limit` of `chats` as { thread, title, snippet, picture, at,
+  // group, unread }. A one-to-one chat is keyed by the other person's id, so
+  // that contact names and draws it.
+  const summarize = async (ReQL, db, chats, limit, isUnread) => {
+    await fbModules.load(['getLSMediaContactProfilePictureUrl']).catch(() => {});
+    const newest = chats
+      .map((chat) => ({ chat, at: Number(int64(chat.lastActivityTimestampMs)) }))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, limit);
+    return Promise.all(newest.map(async ({ chat, at }) => {
+      const group = fbModules.require('LSMessagingThreadTypeUtil')?.isGroup?.(chat.threadType) === true;
+      const contact = group ? null : await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
+      const own = typeof chat.threadPictureUrl === 'string' ? chat.threadPictureUrl : null;
+      const url = own ?? (contact ? picture('getLSMediaContactProfilePictureUrl', contact) : null);
+      return {
+        thread: String(int64(chat.threadKey)),
+        title: String(chat.threadName || contact?.name || ''),
+        snippet: typeof chat.snippet === 'string' ? chat.snippet : '',
+        picture: typeof url === 'string' ? url : null,
+        at,
+        group,
+        unread: isUnread(chat),
+      };
+    }));
+  };
+
   return {
     // The signed-in user's own profile picture, as a URL; null when unknown.
     async selfPictureUrl() {
@@ -66,25 +92,25 @@ const fbData = (() => {
     // keyed by the other person's id, so that contact names and draws it.
     async unreadSummaries(limit = 20) {
       const { ReQL, db, chats } = await unreadChats();
-      await fbModules.load(['getLSMediaContactProfilePictureUrl']).catch(() => {});
-      const newest = chats
-        .map((chat) => ({ chat, at: Number(int64(chat.lastActivityTimestampMs)) }))
-        .sort((a, b) => b.at - a.at)
-        .slice(0, limit);
-      return Promise.all(newest.map(async ({ chat, at }) => {
-        const group = fbModules.require('LSMessagingThreadTypeUtil')?.isGroup?.(chat.threadType) === true;
-        const contact = group ? null : await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
-        const own = typeof chat.threadPictureUrl === 'string' ? chat.threadPictureUrl : null;
-        const url = own ?? (contact ? picture('getLSMediaContactProfilePictureUrl', contact) : null);
-        return {
-          thread: String(int64(chat.threadKey)),
-          title: String(chat.threadName || contact?.name || ''),
-          snippet: typeof chat.snippet === 'string' ? chat.snippet : '',
-          picture: typeof url === 'string' ? url : null,
-          at,
-          group,
-        };
-      }));
+      return summarize(ReQL, db, chats, limit, () => true);
+    },
+    // One chat as { thread, title, snippet, picture, at, group }; null when
+    // the database does not hold it.
+    async chat(thread) {
+      const { ReQL, db } = await database();
+      const found = await row(ReQL, db.tables.threads, idKey(thread));
+      if (!found) return null;
+      return (await summarize(ReQL, db, [found], 1, () => false))[0];
+    },
+    // The newest chats whether read or not, for the flyout's "recent" list;
+    // `unread` says which of them are (muted chats are never unread here).
+    async recentSummaries(limit = 15) {
+      await fbModules.load(['MWPIsThreadUnread']).catch(() => {});
+      const isUnread = fbModules.require('MWPIsThreadUnread')?.isThreadUnreadForViewer;
+      const { ReQL, db } = await database();
+      const all = await ReQL.toArrayAsync(ReQL.fromTableAscending(db.tables.threads));
+      return summarize(ReQL, db, all, limit,
+        (chat) => typeof isUnread === 'function' && isUnread(chat) === true && !isMuted(chat));
     },
     // The chats the database holds, newest first: { thread, title, snippet,
     // at, group, unread, muted }. Read for the agent bridge (57-mcp.js).

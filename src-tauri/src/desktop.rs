@@ -101,6 +101,7 @@ fn show_window(window: &Window) {
 }
 
 pub(crate) fn show_main(app: &AppHandle) {
+    crate::inbox::heads_mode_off();
     if let Some(window) = app.get_window(MAIN) {
         show_window(&window);
     }
@@ -270,6 +271,13 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     }
     if let WindowEvent::CloseRequested { api, .. } = event {
         let app = window.app_handle();
+        if crate::prefs::current(app).close_to_heads {
+            // The window is hidden, not closed; the chat heads stay up.
+            api.prevent_close();
+            let _ = window.hide();
+            crate::inbox::enter_heads_mode(app);
+            return;
+        }
         if TRAY_AVAILABLE.load(Ordering::Relaxed) && crate::prefs::current(app).close_to_tray {
             api.prevent_close();
             let _ = window.hide();

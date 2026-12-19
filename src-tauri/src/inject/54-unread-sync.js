@@ -25,6 +25,7 @@ const syncUnread = () => {
     }
   }
   reportInbox(list);
+  reportActiveChat(threadFrom(location.href));
   const activeThread = threadFrom(location.href);
   // Focusing a chat does not prove Messenger marked its messages read.
   // Revoke routing only after a previously observed unread indicator has

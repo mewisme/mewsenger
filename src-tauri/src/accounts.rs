@@ -105,7 +105,7 @@ pub fn from_json(text: &str) -> Config {
     config
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     let digits = id.strip_prefix('a').unwrap_or("");
     (1..=6).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())
 }

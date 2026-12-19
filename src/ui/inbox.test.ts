@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { translate } from "@/i18n";
-import { accountHue, chatTitle, initials, timeAgo, type InboxEntry } from "./inbox";
+import { accountHue, chatTitle, initials, ringBackground, timeAgo, type InboxEntry } from "./inbox";
 
 const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate("en", key, values);
 
@@ -25,4 +25,16 @@ test("a chat without a name is called a conversation, and an account keeps one c
   expect(chatTitle(entry, t)).toBe("Conversation");
   expect(accountHue("a2")).toBe(accountHue("a2"));
   expect(accountHue("a2")).not.toBe(accountHue("a3"));
+});
+
+test("a ring is a solid colour, or colours blended along the chosen angle, or nothing", () => {
+  const ring = {
+    enabled: true, width: 3, angle: 90, count: 3,
+    colors: [[255, 0, 0], [0, 255, 0], [0, 0, 255]] as [number, number, number][],
+  } as unknown as import("./preferences").Ring;
+  expect(ringBackground(ring)).toBe("linear-gradient(90deg, rgb(255 0 0), rgb(0 255 0), rgb(0 0 255))");
+  expect(ringBackground({ ...ring, count: 1 })).toBe("rgb(255 0 0)");
+  expect(ringBackground({ ...ring, count: 2, angle: 270 })).toBe("linear-gradient(270deg, rgb(255 0 0), rgb(0 255 0))");
+  expect(ringBackground({ ...ring, enabled: false })).toBeNull();
+  expect(ringBackground({ ...ring, width: 0 })).toBeNull();
 });

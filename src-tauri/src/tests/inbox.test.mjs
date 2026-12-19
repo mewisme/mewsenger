@@ -84,3 +84,33 @@ test('the raw payload of an encrypted chat is not shown as its last message', as
   const list = inboxes(page).at(-1);
   assert.deepEqual(list.map((item) => item.snippet), ['', 'cost: 2 ## 3']);
 });
+
+test('the newest chats are sent too, read or not, with which of them are unread', async () => {
+  const chats = [
+    { threadKey: 5, threadType: 'one', unread: true, lastActivityTimestampMs: 3, snippet: 'new' },
+    { threadKey: 6, threadType: 'one', unread: false, lastActivityTimestampMs: 2, snippet: 'old' },
+    { threadKey: 70, threadType: 'group', threadName: 'Team', unread: false, lastActivityTimestampMs: 1, snippet: 'hi' },
+  ];
+  const page = await inboxPage({ chats, contacts });
+  const event = page.events.map(({ event }) => event).filter((e) => e.kind === 'inbox').at(-1);
+  const recent = JSON.parse(JSON.stringify(event.recent));
+  assert.deepEqual(recent.map((c) => [c.thread, c.unread]), [['5', true], ['6', false], ['70', false]]);
+  assert.deepEqual(recent.map((c) => c.title), ['Minh Anh', 'Bob', 'Team']);
+  assert.deepEqual(JSON.parse(JSON.stringify(event.items)).map((c) => c.thread), ['5']);
+});
+
+test('the chat open in the page is reported once, with its name and whether it is a group', async () => {
+  const modules = {};
+  const page = createPage({ modules, url: 'https://www.messenger.com/t/70' });
+  const chats = [
+    { threadKey: 70, threadType: 'group', threadName: 'Team', unread: false, lastActivityTimestampMs: 1, snippet: 'hi' },
+  ];
+  Object.assign(modules, facebookModules(page, { chats, contacts }).modules);
+  page.blur();
+  await page.advance(6000);
+  const reported = page.events.map(({ event }) => event).filter((e) => e.kind === 'active_chat');
+  assert.equal(reported.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(reported[0])), {
+    kind: 'active_chat', thread: '70', title: 'Team', picture: null, group: true,
+  });
+});

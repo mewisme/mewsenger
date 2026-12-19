@@ -49,6 +49,7 @@ fn main() {
             "add_account",
             "set_update_schedule",
             "set_choice_preference",
+            "set_heads_ring",
             "set_account_muted",
             "open_project_link",
             "remove_account",

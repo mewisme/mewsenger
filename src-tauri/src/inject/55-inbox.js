@@ -34,6 +34,25 @@ const rowSummary = (id) => {
   };
 };
 
+const RECENT_MAX = 15;
+
+// The newest chats, read or not; empty where the database does not answer.
+const recentItems = async () => {
+  try {
+    return (await fbData.recentSummaries(RECENT_MAX))
+      .filter((item) => validId(item.thread))
+      .map((item) => ({
+        thread: String(item.thread),
+        title: clip(item.title, 140),
+        snippet: cipher(item.snippet) ? '' : clip(item.snippet, 300),
+        picture: httpsUrl(item.picture),
+        at: Number.isFinite(item.at) && item.at > 0 ? Math.floor(item.at) : 0,
+        group: item.group === true,
+        unread: item.unread === true,
+      }));
+  } catch { return []; }
+};
+
 const inboxItems = async (threads) => {
   let found = [];
   try { found = await fbData.unreadSummaries(INBOX_MAX); } catch { found = []; }
@@ -50,6 +69,7 @@ const inboxItems = async (threads) => {
       picture: httpsUrl(base.picture) ?? httpsUrl(row?.picture),
       at: Number.isFinite(base.at) && base.at > 0 ? Math.floor(base.at) : 0,
       group: base.group === true,
+      unread: true,
     };
   });
 };
@@ -59,14 +79,36 @@ async function sendInbox(threads) {
   inboxChecking = true;
   try {
     const items = threads.length > 0 ? await inboxItems(threads) : [];
-    const signature = JSON.stringify(items);
+    const recent = await recentItems();
+    const signature = JSON.stringify([items, recent]);
     if (signature !== inboxSignature) {
       inboxSignature = signature;
-      send({ kind: 'inbox', items });
+      send({ kind: 'inbox', items, recent });
     }
   } finally {
     inboxChecking = false;
   }
+}
+
+// The chat open in this page, told to the app when it changes: the chat heads
+// show it while the window is closed. Looked up again a little later where
+// the database has not got it yet.
+let activeReported = null;
+let activeNextTry = 0;
+async function reportActiveChat(thread) {
+  if (!thread || !validId(thread) || thread === activeReported || Date.now() < activeNextTry) return;
+  activeNextTry = Date.now() + 2000;
+  let chat = null;
+  try { chat = await fbData.chat(thread); } catch { chat = null; }
+  if (!chat || thread !== threadFrom(location.href)) return;
+  activeReported = thread;
+  send({
+    kind: 'active_chat',
+    thread,
+    title: clip(chat.title, 140),
+    picture: httpsUrl(chat.picture),
+    group: chat.group === true,
+  });
 }
 
 function reportInbox(threads) {

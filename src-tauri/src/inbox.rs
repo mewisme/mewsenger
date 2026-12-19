@@ -14,7 +14,9 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::prefs::Prefs;
+use std::sync::atomic::AtomicBool;
+
+use crate::prefs::{FlyoutMode, Prefs, Ring};
 use crate::shell::LocalKind;
 use crate::{accounts, desktop, notifications, shell};
 
@@ -22,6 +24,8 @@ pub const FLYOUT: &str = "flyout";
 pub const HEADS: &str = "heads";
 
 const MAX_ITEMS: usize = 20;
+/// Chats the flyout lists in its "recent" mode.
+const MAX_RECENT: usize = 30;
 /// Bubbles drawn at once; the rest is one "+N" bubble.
 const MAX_HEADS: usize = 6;
 
@@ -42,7 +46,11 @@ fn heads_width(size: f64) -> f64 {
 }
 const HEADS_SAVE_DELAY: Duration = Duration::from_millis(600);
 
-/// One unread chat, as a page reports it.
+fn yes() -> bool {
+    true
+}
+
+/// One chat, as a page reports it.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 pub struct Item {
     pub thread: String,
@@ -52,11 +60,51 @@ pub struct Item {
     /// Time of the last message, in milliseconds; 0 when the page does not know.
     pub at: u64,
     pub group: bool,
+    /// Whether the chat is unread; the list of unread chats says so itself.
+    #[serde(default = "yes")]
+    pub unread: bool,
+}
+
+/// What a view lists.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Source {
+    /// Every unread chat.
+    Unread,
+    /// The newest chats, read or not.
+    Recent,
+    /// Unread chats as chat heads: closed heads and muted accounts left out.
+    Heads,
+}
+
+/// What the tray flyout lists, as chosen in Settings.
+fn flyout_source(prefs: &Prefs) -> Source {
+    match prefs.flyout_mode {
+        FlyoutMode::Unread => Source::Unread,
+        FlyoutMode::Recent => Source::Recent,
+    }
+}
+
+/// Set while the main window was closed into chat heads: the bubbles stay on
+/// screen, with one to bring the window back, until the user leaves.
+static HEADS_MODE: AtomicBool = AtomicBool::new(false);
+
+/// The chat an account last had open, kept across restarts so the chat heads
+/// can show it while the window is closed.
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+pub struct LastChat {
+    pub thread: String,
+    pub title: String,
+    pub picture: Option<String>,
+    pub group: bool,
 }
 
 #[derive(Default)]
 pub struct Inbox {
+    /// The chat each account last had open.
+    last: HashMap<String, LastChat>,
     items: HashMap<String, Vec<Item>>,
+    /// The newest chats of each account, read or not.
+    recent: HashMap<String, Vec<Item>>,
     /// Chat heads the user closed, with the time of the message they closed:
     /// a newer message brings the head back.
     dismissed: HashMap<(String, String), u64>,
@@ -78,6 +126,14 @@ pub struct View {
     pub more: usize,
     /// Diameter of a chat head, in logical pixels.
     pub size: u32,
+    /// What the flyout lists.
+    pub mode: FlyoutMode,
+    /// The chat heads carry a bubble that brings the window back.
+    pub launcher: bool,
+    /// What that bubble shows: the chat last open in the account last shown.
+    /// None draws the app icon.
+    pub last: Option<Entry>,
+    pub ring: Ring,
 }
 
 fn now_ms() -> u64 {
@@ -148,19 +204,51 @@ fn account_label(app: &AppHandle, id: &str) -> String {
 }
 
 /// Newest first, across accounts.
-fn entries(app: &AppHandle, heads: bool) -> View {
+fn entries(app: &AppHandle, source: Source) -> View {
+    let heads = source == Source::Heads;
     let prefs = crate::prefs::current(app);
     let size = prefs.heads_size.pixels();
     let config = accounts::snapshot(app);
+    let launcher = heads && HEADS_MODE.load(Ordering::Acquire);
+    let view = |entries: Vec<Entry>, more: usize, last: Option<Entry>| View {
+        entries,
+        more,
+        size,
+        mode: prefs.flyout_mode,
+        launcher,
+        last,
+        ring: prefs.heads_ring,
+    };
     let mut all: Vec<Entry> = Vec::new();
+    let mut last: Option<Entry> = None;
     {
         let Some(state) = app.try_state::<Mutex<Inbox>>() else {
-            return View { entries: vec![], more: 0, size };
+            return view(vec![], 0, None);
         };
         let Ok(inbox) = state.lock() else {
-            return View { entries: vec![], more: 0, size };
+            return view(vec![], 0, None);
         };
-        for (account, items) in &inbox.items {
+        if launcher {
+            let account = config.shown_account();
+            last = inbox.last.get(account).map(|chat| Entry {
+                account: account.to_string(),
+                account_name: String::new(),
+                item: apply_privacy(
+                    Item {
+                        thread: chat.thread.clone(),
+                        title: chat.title.clone(),
+                        snippet: String::new(),
+                        picture: chat.picture.clone(),
+                        at: 0,
+                        group: chat.group,
+                        unread: false,
+                    },
+                    &prefs,
+                ),
+            });
+        }
+        let lists = if source == Source::Recent { &inbox.recent } else { &inbox.items };
+        for (account, items) in lists {
             // A muted account has no chat heads; the flyout still lists it.
             if heads && config.is_muted(account) {
                 continue;
@@ -193,18 +281,109 @@ fn entries(app: &AppHandle, heads: bool) -> View {
     let more = if heads { all.len().saturating_sub(MAX_HEADS) } else { 0 };
     if heads {
         all.truncate(MAX_HEADS);
+    } else if source == Source::Recent {
+        all.truncate(MAX_RECENT);
     }
-    View { entries: all, more, size }
+    if let Some(entry) = last.as_mut() {
+        entry.account_name = account_label(app, &entry.account);
+    }
+    view(all, more, last)
+}
+
+/// Checks what a page said about the chat it has open.
+fn check_last(mut last: LastChat) -> Result<LastChat, String> {
+    if !notifications::routable_thread(&last.thread) || !plain(&last.title, 140) {
+        return Err("invalid conversation".into());
+    }
+    if last
+        .picture
+        .as_deref()
+        .is_some_and(|url| !url.starts_with("https://") || !plain(url, 500))
+    {
+        last.picture = None;
+    }
+    Ok(last)
+}
+
+fn last_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    Some(app.path().app_config_dir().ok()?.join("last-chats.json"))
+}
+
+/// Reads the chats each account last had open from the previous run.
+pub fn load_last(app: &AppHandle) {
+    let Some(text) = last_path(app).and_then(|path| std::fs::read_to_string(path).ok()) else {
+        return;
+    };
+    let Ok(stored) = serde_json::from_str::<HashMap<String, LastChat>>(&text) else {
+        return;
+    };
+    let Some(state) = app.try_state::<Mutex<Inbox>>() else {
+        return;
+    };
+    let Ok(mut inbox) = state.lock() else {
+        return;
+    };
+    for (account, chat) in stored {
+        if accounts::valid_id(&account) {
+            if let Ok(chat) = check_last(chat) {
+                inbox.last.insert(account, chat);
+            }
+        }
+    }
+}
+
+fn save_last(app: &AppHandle, last: &HashMap<String, LastChat>) {
+    let Some(path) = last_path(app) else {
+        return;
+    };
+    let result = (|| -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec(last)?)?;
+        std::fs::rename(&tmp, &path)
+    })();
+    if let Err(error) = result {
+        eprintln!("could not save the last chats: {error}");
+    }
+}
+
+/// A page says which chat it has open now.
+pub fn set_last(app: &AppHandle, account: &str, chat: LastChat) -> Result<(), String> {
+    let chat = check_last(chat)?;
+    {
+        let state = app.state::<Mutex<Inbox>>();
+        let mut inbox = state.lock().map_err(|_| "inbox unavailable")?;
+        if inbox.last.get(account) == Some(&chat) {
+            return Ok(());
+        }
+        inbox.last.insert(account.to_string(), chat);
+        save_last(app, &inbox.last);
+    }
+    changed(app);
+    Ok(())
+}
+
+/// The account is gone: so is its last chat.
+pub fn forget_last(app: &AppHandle, account: &str) {
+    if let Some(state) = app.try_state::<Mutex<Inbox>>() {
+        if let Ok(mut inbox) = state.lock() {
+            if inbox.last.remove(account).is_some() {
+                save_last(app, &inbox.last);
+            }
+        }
+    }
 }
 
 /// Every unread chat of every account, newest first, under the privacy choices.
 pub(crate) fn unread(app: &AppHandle) -> View {
-    entries(app, false)
+    entries(app, Source::Unread)
 }
 
 /// Number of bubbles a window must have room for.
 fn head_slots(view: &View) -> usize {
-    view.entries.len() + usize::from(view.more > 0)
+    view.entries.len() + usize::from(view.more > 0) + usize::from(view.launcher)
 }
 
 fn heads_height(slots: usize, size: f64) -> f64 {
@@ -213,8 +392,14 @@ fn heads_height(slots: usize, size: f64) -> f64 {
 }
 
 /// Stores a page's list and tells the views.
-pub fn update(app: &AppHandle, account: &str, items: Vec<Item>) -> Result<(), String> {
+pub fn update(
+    app: &AppHandle,
+    account: &str,
+    items: Vec<Item>,
+    recent: Vec<Item>,
+) -> Result<(), String> {
     let mut items = clean(items)?;
+    let mut recent = clean(recent)?;
     {
         let state = app.state::<Mutex<Inbox>>();
         let mut inbox = state.lock().map_err(|_| "inbox unavailable")?;
@@ -229,6 +414,20 @@ pub fn update(app: &AppHandle, account: &str, items: Vec<Item>) -> Result<(), St
                     .find(|p| p.thread == item.thread)
                     .map_or(now, |p| p.at);
             }
+        }
+        let previous_recent = inbox.recent.get(account).cloned().unwrap_or_default();
+        for item in &mut recent {
+            if item.at == 0 {
+                item.at = previous_recent
+                    .iter()
+                    .find(|p| p.thread == item.thread)
+                    .map_or(now, |p| p.at);
+            }
+        }
+        if recent.is_empty() {
+            inbox.recent.remove(account);
+        } else {
+            inbox.recent.insert(account.to_string(), recent);
         }
         let threads: HashSet<&str> = items.iter().map(|i| i.thread.as_str()).collect();
         inbox
@@ -249,6 +448,7 @@ pub fn clear_account(app: &AppHandle, account: &str) {
     if let Some(state) = app.try_state::<Mutex<Inbox>>() {
         if let Ok(mut inbox) = state.lock() {
             inbox.items.remove(account);
+            inbox.recent.remove(account);
             inbox.dismissed.retain(|(a, _), _| a != account);
         }
     }
@@ -261,6 +461,11 @@ pub fn remove_thread(app: &AppHandle, account: &str, thread: &str) {
         if let Ok(mut inbox) = state.lock() {
             if let Some(items) = inbox.items.get_mut(account) {
                 items.retain(|item| item.thread != thread);
+            }
+            if let Some(items) = inbox.recent.get_mut(account) {
+                for item in items.iter_mut().filter(|item| item.thread == thread) {
+                    item.unread = false;
+                }
             }
             inbox
                 .dismissed
@@ -288,10 +493,42 @@ fn dismiss(app: &AppHandle, account: &str, thread: &str) {
     changed(app);
 }
 
+/// Closes every chat head now on the list; a newer message brings one back.
+fn dismiss_all(app: &AppHandle) {
+    for entry in entries(app, Source::Heads).entries {
+        dismiss(app, &entry.account, &entry.item.thread);
+    }
+    changed(app);
+}
+
 /// Pushes the lists to the views that exist and shows or hides the heads.
 pub fn changed(app: &AppHandle) {
-    let _ = app.emit_to(FLYOUT, "inbox-changed", entries(app, false));
+    let source = flyout_source(&crate::prefs::current(app));
+    let _ = app.emit_to(FLYOUT, "inbox-changed", entries(app, source));
     sync_heads(app);
+}
+
+/// The main window was closed into chat heads: the bubbles stay up, with one
+/// that brings the window back.
+pub fn enter_heads_mode(app: &AppHandle) {
+    HEADS_MODE.store(true, Ordering::Release);
+    sync_heads(app);
+}
+
+/// The window is back in front: the bubbles are only for unread chats again.
+pub fn heads_mode_off() {
+    HEADS_MODE.store(false, Ordering::Release);
+}
+
+/// The user closed the chat heads for good: back to the tray when the tray is
+/// on (the window stays hidden), otherwise the app ends.
+pub fn leave_heads(app: &AppHandle) {
+    heads_mode_off();
+    dismiss_all(app);
+    if desktop::TRAY_AVAILABLE.load(Ordering::Relaxed) && crate::prefs::current(app).close_to_tray {
+        return;
+    }
+    app.exit(0);
 }
 
 /// Where a flyout of `size` goes so that it sits against the tray icon at
@@ -318,15 +555,17 @@ static FLYOUT_LOCK: Mutex<Option<Instant>> = Mutex::new(None);
 static HEADS_LOCK: Mutex<()> = Mutex::new(());
 static HEADS_MOVES: AtomicU64 = AtomicU64::new(0);
 
-/// `takes_focus` is false for the chat heads: they appear while the user is
-/// working in another program and must not pull the keyboard away from it.
+/// A `bubble` window is the chat heads': no focus (they appear while the user
+/// works in another program and must not pull the keyboard away from it), a
+/// see-through background and no frame shadow, so only the avatars show.
 fn local_window(
     app: &AppHandle,
     label: &str,
     view: &str,
     size: (f64, f64),
-    takes_focus: bool,
+    bubble: bool,
 ) -> tauri::Result<WebviewWindow> {
+    let takes_focus = !bubble;
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
@@ -334,6 +573,8 @@ fn local_window(
         .title("Mewsenger")
         .focused(takes_focus)
         .focusable(takes_focus)
+        .transparent(bubble)
+        .shadow(!bubble)
         .inner_size(size.0, size.1)
         .decorations(false)
         .resizable(false)
@@ -363,7 +604,7 @@ pub fn toggle_flyout(app: &AppHandle, anchor: (f64, f64, f64, f64)) {
         if hidden_at.is_some_and(|at| at.elapsed() < FLYOUT_REOPEN_GUARD) {
             return;
         }
-        let window = match local_window(&app, FLYOUT, "flyout", (FLYOUT_WIDTH, FLYOUT_HEIGHT), true) {
+        let window = match local_window(&app, FLYOUT, "flyout", (FLYOUT_WIDTH, FLYOUT_HEIGHT), false) {
             Ok(window) => window,
             Err(error) => {
                 eprintln!("could not open the flyout: {error}");
@@ -387,7 +628,8 @@ pub fn toggle_flyout(app: &AppHandle, anchor: (f64, f64, f64, f64)) {
             .unwrap_or((0.0, 0.0, f64::MAX / 4.0, f64::MAX / 4.0));
         let (x, y) = flyout_origin(anchor, size, screen, FLYOUT_MARGIN * scale);
         let _ = window.set_position(PhysicalPosition::new(x, y));
-        let _ = app.emit_to(FLYOUT, "inbox-changed", entries(&app, false));
+        let source = flyout_source(&crate::prefs::current(&app));
+        let _ = app.emit_to(FLYOUT, "inbox-changed", entries(&app, source));
         let _ = window.show();
         let _ = window.set_focus();
     });
@@ -430,10 +672,16 @@ pub fn flyout_blurred(app: &AppHandle) {
     hide_flyout(app);
 }
 
-/// Whether the chat heads should be on screen now: wanted, something to
-/// list, and the main window not in front.
+/// Whether the chat heads should be on screen now: the main window is not in
+/// front, and either there are unread chats and the user wants heads, or the
+/// window was closed into heads.
 fn heads_wanted(app: &AppHandle, view: &View) -> bool {
-    crate::prefs::current(app).chat_heads && !view.entries.is_empty() && !desktop::main_active(app)
+    if desktop::main_active(app) {
+        heads_mode_off();
+        return false;
+    }
+    (crate::prefs::current(app).chat_heads && !view.entries.is_empty())
+        || HEADS_MODE.load(Ordering::Acquire)
 }
 
 /// Shows, resizes or hides the chat heads to match the lists and the main window.
@@ -443,7 +691,7 @@ pub fn sync_heads(app: &AppHandle) {
         let Ok(_guard) = HEADS_LOCK.lock() else {
             return;
         };
-        let view = entries(&app, true);
+        let mut view = entries(&app, Source::Heads);
         if !heads_wanted(&app, &view) {
             // Destroyed, not hidden: a hidden window keeps a web process alive.
             if let Some(window) = app.get_webview_window(HEADS) {
@@ -451,10 +699,12 @@ pub fn sync_heads(app: &AppHandle) {
             }
             return;
         }
+        // The wanted check may have ended the mode; the launcher follows it.
+        view.launcher = HEADS_MODE.load(Ordering::Acquire);
         let size = f64::from(view.size);
         let width = heads_width(size);
         let height = heads_height(head_slots(&view), size);
-        let window = match local_window(&app, HEADS, "heads", (width, height), false) {
+        let window = match local_window(&app, HEADS, "heads", (width, height), true) {
             Ok(window) => window,
             Err(error) => {
                 eprintln!("could not open the chat heads: {error}");
@@ -525,7 +775,12 @@ fn views(webview: &tauri::Webview, kinds: &[LocalKind]) -> Result<LocalKind, Str
 #[tauri::command]
 pub fn list_inbox(webview: tauri::Webview, app: AppHandle) -> Result<View, String> {
     let kind = views(&webview, &[LocalKind::Flyout, LocalKind::Heads])?;
-    Ok(entries(&app, kind == LocalKind::Heads))
+    let source = if kind == LocalKind::Heads {
+        Source::Heads
+    } else {
+        flyout_source(&crate::prefs::current(&app))
+    };
+    Ok(entries(&app, source))
 }
 
 /// Shows a chat from the flyout or a head.
@@ -563,6 +818,7 @@ pub fn flyout_action(webview: tauri::Webview, app: AppHandle, action: String) ->
     match action.as_str() {
         "open" => desktop::show_main(&app),
         "settings" => shell::open_settings(&app),
+        "leave" => leave_heads(&app),
         "close" => {}
         _ => return Err("unknown action".into()),
     }
@@ -581,6 +837,7 @@ mod tests {
             picture: Some("https://scontent.xx.fbcdn.net/p.jpg".into()),
             at: 5,
             group: false,
+            unread: true,
         }
     }
 
@@ -661,7 +918,52 @@ mod tests {
             ],
             more: 4,
             size: 56,
+            mode: FlyoutMode::Unread,
+            launcher: true,
+            last: None,
+            ring: Ring::default(),
         };
-        assert_eq!(head_slots(&view), MAX_HEADS + 1);
+        // The bubbles, the "+N" bubble and the one that brings the window back.
+        assert_eq!(head_slots(&view), MAX_HEADS + 2);
+    }
+
+    #[test]
+    fn a_page_that_only_sends_unread_chats_still_parses() {
+        let item: Item = serde_json::from_str(
+            r#"{"thread":"1","title":"A","snippet":"","picture":null,"at":1,"group":false}"#,
+        )
+        .unwrap();
+        assert!(item.unread, "the unread list needs no flag of its own");
+        let read: Item = serde_json::from_str(
+            r#"{"thread":"1","title":"A","snippet":"","picture":null,"at":1,"group":false,"unread":false}"#,
+        )
+        .unwrap();
+        assert!(!read.unread);
+    }
+
+    #[test]
+    fn the_last_chat_is_checked_and_survives_a_round_trip() {
+        let chat = LastChat {
+            thread: "123".into(),
+            title: "Team".into(),
+            picture: Some("http://insecure/p.jpg".into()),
+            group: true,
+        };
+        let checked = check_last(chat.clone()).unwrap();
+        assert_eq!(checked.picture, None, "only https pictures are kept");
+        assert!(check_last(LastChat { thread: "../x".into(), ..chat.clone() }).is_err());
+        assert!(check_last(LastChat { title: "a\u{7}".into(), ..chat }).is_err());
+        let stored: HashMap<String, LastChat> = HashMap::from([("a1".to_string(), checked)]);
+        let back: HashMap<String, LastChat> =
+            serde_json::from_str(&serde_json::to_string(&stored).unwrap()).unwrap();
+        assert_eq!(back, stored);
+    }
+
+    #[test]
+    fn the_flyout_lists_what_the_setting_says() {
+        let mut prefs = Prefs::default();
+        assert_eq!(flyout_source(&prefs), Source::Unread);
+        prefs.flyout_mode = FlyoutMode::Recent;
+        assert_eq!(flyout_source(&prefs), Source::Recent);
     }
 }

@@ -88,6 +88,7 @@ pub fn run() {
             prefs::set_theme_preference,
             prefs::set_update_schedule,
             prefs::set_choice_preference,
+            prefs::set_heads_ring,
             links::open_project_link,
             downloads::reveal_last_download,
             updater::get_update_state,
@@ -141,6 +142,7 @@ pub fn run() {
             }
             app.manage(std::sync::Mutex::new(saved));
             app.manage(std::sync::Mutex::new(accounts::load(app.handle())));
+            inbox::load_last(app.handle());
             app.manage(std::sync::Mutex::new(mcp::load(app.handle())));
             let updater_configured = updater::configured(app.handle());
             app.manage(std::sync::Mutex::new(updater::initial_state(

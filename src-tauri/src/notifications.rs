@@ -366,8 +366,18 @@ pub enum MessageEvent {
     Unread {
         threads: Vec<String>,
     },
+    /// The chat the page has open now.
+    ActiveChat {
+        thread: String,
+        title: String,
+        picture: Option<String>,
+        group: bool,
+    },
     Inbox {
         items: Vec<crate::inbox::Item>,
+        /// The newest chats, read or not; older pages do not send it.
+        #[serde(default)]
+        recent: Vec<crate::inbox::Item>,
     },
     Read {
         thread_id: String,
@@ -683,8 +693,15 @@ pub fn notification_event(
             remove_thread_toasts(&app, &account, &thread_id);
             crate::inbox::remove_thread(&app, &account, &thread_id);
         }
-        MessageEvent::Inbox { items } => {
-            crate::inbox::update(&app, &account, items)?;
+        MessageEvent::ActiveChat { thread, title, picture, group } => {
+            crate::inbox::set_last(
+                &app,
+                &account,
+                crate::inbox::LastChat { thread, title, picture, group },
+            )?;
+        }
+        MessageEvent::Inbox { items, recent } => {
+            crate::inbox::update(&app, &account, items, recent)?;
         }
         MessageEvent::AccountName { name, picture } => {
             crate::accounts::set_display_name(&app, &account, &name, picture.as_deref())?;
@@ -744,6 +761,7 @@ fn remove_thread_toasts(app: &AppHandle, account: &str, thread: &str) {
 pub fn account_closed(app: &AppHandle, account: &str) {
     toast::clear_account(app, account);
     crate::inbox::clear_account(app, account);
+    crate::inbox::forget_last(app, account);
     let Some(registry) = app.try_state::<Mutex<Registry>>() else {
         return;
     };
