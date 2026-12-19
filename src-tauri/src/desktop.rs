@@ -41,7 +41,11 @@ fn open_notification_thread(app: &AppHandle, notification_id: i32) -> Option<Str
     // This is a URL built and validated on the Rust side, never executable
     // text supplied by a notification or an external browser.
     let target = serde_json::to_string(url.as_str()).ok()?;
-    let _ = webview.eval(format!("window.location.assign({target});"));
+    // The page's router switches conversation without reloading Messenger;
+    // a full navigation is only the fallback when the page script is absent.
+    let _ = webview.eval(format!(
+        "window.__mewOpenThread?.({target}) || window.location.assign({target});"
+    ));
     Some(account)
 }
 
