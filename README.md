@@ -1,4 +1,7 @@
 <div align="center">
+**Agents**
+- An optional local MCP server lets an AI agent read state, open chats and, if you allow it, send messages. Every permission is off until you switch it on. See [Connect an agent](docs/MCP.md).
+
 
 <img src="src-tauri/icons/128x128.png" alt="Mewsenger" width="96" height="96" />
 
