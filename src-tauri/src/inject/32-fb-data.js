@@ -45,17 +45,34 @@ const fbData = (() => {
   // The newest `limit` of `chats` as { thread, title, snippet, picture, at,
   // group, unread }. A one-to-one chat is keyed by the other person's id, so
   // that contact names and draws it.
+  // The person a one-to-one chat is with. Most chats are keyed by that
+  // person's id; an end-to-end encrypted one has a key of its own, and the
+  // other person is found among its participants.
+  const contactOf = async (ReQL, db, chat) => {
+    const found = await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
+    if (found) return found;
+    try {
+      const me = String(fbModules.require('CurrentUserInitialData')?.USER_ID ?? '');
+      const members = await ReQL.toArrayAsync(
+        ReQL.fromTableAscending(db.tables.participants).getKeyRange(idKey(String(int64(chat.threadKey)))));
+      const other = members.find((member) => String(int64(member.contactId)) !== me);
+      return other ? await row(ReQL, db.tables.contacts, other.contactId) : null;
+    } catch { return null; }
+  };
+  const contactPicture = (contact) => picture('getLSMediaContactProfilePictureUrl', contact)
+    ?? picture('getLSMediaContactProfilePictureLargeUrl', contact);
+
   const summarize = async (ReQL, db, chats, limit, isUnread) => {
-    await fbModules.load(['getLSMediaContactProfilePictureUrl']).catch(() => {});
+    await fbModules.load(['getLSMediaContactProfilePictureUrl', 'getLSMediaContactProfilePictureLargeUrl']).catch(() => {});
     const newest = chats
       .map((chat) => ({ chat, at: Number(int64(chat.lastActivityTimestampMs)) }))
       .sort((a, b) => b.at - a.at)
       .slice(0, limit);
     return Promise.all(newest.map(async ({ chat, at }) => {
       const group = fbModules.require('LSMessagingThreadTypeUtil')?.isGroup?.(chat.threadType) === true;
-      const contact = group ? null : await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
+      const contact = group ? null : await contactOf(ReQL, db, chat);
       const own = typeof chat.threadPictureUrl === 'string' ? chat.threadPictureUrl : null;
-      const url = own ?? (contact ? picture('getLSMediaContactProfilePictureUrl', contact) : null);
+      const url = own ?? (contact ? contactPicture(contact) : null);
       return {
         thread: String(int64(chat.threadKey)),
         title: String(chat.threadName || contact?.name || ''),

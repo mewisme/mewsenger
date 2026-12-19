@@ -114,3 +114,60 @@ test('the chat open in the page is reported once, with its name and whether it i
     kind: 'active_chat', thread: '70', title: 'Team', picture: null, group: true,
   });
 });
+
+test('a chat is drawn with the picture of the person it is with, also when it is encrypted', async () => {
+  const modules = {};
+  const page = createPage({ modules });
+  const people = [
+    { id: 5, name: 'Minh Anh', small: 'https://cdn.example/small-5.jpg' },
+    { id: 8, name: 'Lan', large: 'https://cdn.example/large-8.jpg' },
+  ];
+  const chats = [
+    // Keyed by the other person.
+    { threadKey: 5, threadType: 'one', unread: true, lastActivityTimestampMs: 3, snippet: 'a' },
+    // An encrypted chat has a key of its own; the person is a participant.
+    { threadKey: 90, threadType: 'one', unread: true, lastActivityTimestampMs: 2, snippet: 'b' },
+  ];
+  const participants = [{ threadKey: 90, senderId: 8, contactId: 8 }];
+  const fb = facebookModules(page, { chats, contacts: people, participants });
+  Object.assign(modules, fb.modules, {
+    CurrentUserInitialData: { USER_ID: '1' },
+    getLSMediaContactProfilePictureUrl: (contact) => contact.small ?? null,
+    getLSMediaContactProfilePictureLargeUrl: (contact) => contact.large ?? null,
+  });
+  page.blur();
+  await page.advance(4000);
+  const list = inboxes(page).at(-1);
+  assert.deepEqual(list.map((item) => [item.thread, item.title, item.picture]), [
+    ['5', 'Minh Anh', 'https://cdn.example/small-5.jpg'],
+    ['90', 'Lan', 'https://cdn.example/large-8.jpg'],
+  ]);
+});
+
+test('pictures are drawn small by the page, once each, and sent as JPEG data', async () => {
+  const modules = {};
+  let fetched = 0;
+  const globals = {
+    fetch: async () => { fetched += 1; return { ok: true, blob: async () => ({}) }; },
+    createImageBitmap: async () => ({ width: 200, height: 100 }),
+  };
+  const page = createPage({ modules, globals });
+  const drawn = [];
+  page.document.createElement = () => ({
+    getContext: () => ({ drawImage: (...args) => drawn.push(args.slice(1)) }),
+    toDataURL: (type) => `data:${type};base64,QUJD`,
+  });
+  const people = [{ id: 5, name: 'Minh Anh', small: 'https://cdn.example/a.jpg' }];
+  const chats = [{ threadKey: 5, threadType: 'one', unread: true, lastActivityTimestampMs: 2, snippet: 'a' }];
+  Object.assign(modules, facebookModules(page, { chats, contacts: people }).modules, {
+    getLSMediaContactProfilePictureUrl: (contact) => contact.small,
+  });
+  page.blur();
+  await page.advance(4000);
+  const event = page.events.map(({ event }) => event).filter((e) => e.kind === 'inbox').at(-1);
+  assert.equal(event.items[0].picture, 'data:image/jpeg;base64,QUJD');
+  assert.equal(event.recent[0].picture, 'data:image/jpeg;base64,QUJD');
+  assert.equal(fetched, 1, 'the same address is fetched once');
+  // The centre square of the wider picture is what gets drawn.
+  assert.deepEqual(drawn[0].slice(0, 4), [50, 0, 100, 100]);
+});

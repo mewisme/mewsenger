@@ -36,6 +36,35 @@ const rowSummary = (id) => {
 
 const RECENT_MAX = 15;
 
+// The views are local pages, not Messenger's: a picture's address does not
+// reliably load there. The page itself can fetch it, so the picture is sent
+// drawn small, as a JPEG. Each address is drawn once.
+const PICTURE_SIDE = 96;
+const PICTURE_RETRY_MS = 5 * 60 * 1000;
+const drawnPictures = new Map();
+const drawPicture = async (url) => {
+  const response = await fetch(url, { credentials: 'omit' });
+  if (!response.ok) return null;
+  const bitmap = await createImageBitmap(await response.blob());
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = PICTURE_SIDE;
+  canvas.getContext('2d').drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, PICTURE_SIDE, PICTURE_SIDE);
+  return canvas.toDataURL('image/jpeg', 0.82);
+};
+// The drawn picture, or the address itself where it cannot be drawn.
+const inlinePicture = async (url) => {
+  if (!httpsUrl(url)) return null;
+  const known = drawnPictures.get(url);
+  if (known && (known.data || Date.now() < known.retryAt)) return known.data ?? url;
+  let data = null;
+  try { data = await drawPicture(url); } catch { data = null; }
+  drawnPictures.set(url, { data, retryAt: Date.now() + PICTURE_RETRY_MS });
+  return data ?? url;
+};
+const withPictures = (items) => Promise.all(items.map(
+  async (item) => ({ ...item, picture: await inlinePicture(item.picture) })));
+
 // The newest chats, read or not; empty where the database does not answer.
 const recentItems = async () => {
   try {
@@ -78,8 +107,8 @@ async function sendInbox(threads) {
   if (inboxChecking) return;
   inboxChecking = true;
   try {
-    const items = threads.length > 0 ? await inboxItems(threads) : [];
-    const recent = await recentItems();
+    const items = await withPictures(threads.length > 0 ? await inboxItems(threads) : []);
+    const recent = await withPictures(await recentItems());
     const signature = JSON.stringify([items, recent]);
     if (signature !== inboxSignature) {
       inboxSignature = signature;
@@ -101,12 +130,16 @@ async function reportActiveChat(thread) {
   let chat = null;
   try { chat = await fbData.chat(thread); } catch { chat = null; }
   if (!chat || thread !== threadFrom(location.href)) return;
+  // Kept for days, and the picture's address expires sooner: save the picture
+  // itself, drawn small (see 56-account-name.js).
+  const picture = await inlinePicture(chat.picture);
+  if (thread !== threadFrom(location.href)) return;
   activeReported = thread;
   send({
     kind: 'active_chat',
     thread,
     title: clip(chat.title, 140),
-    picture: httpsUrl(chat.picture),
+    picture,
     group: chat.group === true,
   });
 }

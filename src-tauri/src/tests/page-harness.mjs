@@ -13,6 +13,7 @@ export function createPage({
   modules = null,
   now = 1_000_000,
   prefs = null,
+  globals = {},
 } = {}) {
   const events = [];
   const handlers = new Listeners();
@@ -80,6 +81,7 @@ export function createPage({
     setInterval() { return 0; }, clearInterval() {},
     URL: FakeURL, Blob: FakeBlob, Date: FakeDate,
     navigator: { platform: 'Win32' },
+    ...globals,
     MutationObserver: class {
       constructor(cb) { this.cb = cb; }
       observe() { handlers.set('mutation', this.cb); }

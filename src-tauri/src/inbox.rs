@@ -168,11 +168,7 @@ pub fn clean(items: Vec<Item>) -> Result<Vec<Item>, String> {
         if !plain(&item.title, 140) || !plain(&item.snippet, 300) {
             return Err("invalid conversation text".into());
         }
-        if item
-            .picture
-            .as_deref()
-            .is_some_and(|url| !url.starts_with("https://") || !plain(url, 500))
-        {
+        if item.picture.as_deref().is_some_and(|url| !last_picture_ok(url)) {
             item.picture = None;
         }
         cleaned.push(item);
@@ -235,22 +231,32 @@ fn entries(app: &AppHandle, source: Source) -> View {
             return view(vec![], 0, None);
         };
         if launcher {
+            // The chat last open in the tab last shown; failing that, the one
+            // at the top of that tab's list.
             let account = config.shown_account();
-            last = inbox.last.get(account).map(|chat| Entry {
+            let chosen = inbox
+                .last
+                .get(account)
+                .map(|chat| Item {
+                    thread: chat.thread.clone(),
+                    title: chat.title.clone(),
+                    snippet: String::new(),
+                    picture: chat.picture.clone(),
+                    at: 0,
+                    group: chat.group,
+                    unread: false,
+                })
+                .or_else(|| {
+                    inbox
+                        .recent
+                        .get(account)
+                        .and_then(|items| items.iter().max_by_key(|item| item.at))
+                        .cloned()
+                });
+            last = chosen.map(|item| Entry {
                 account: account.to_string(),
                 account_name: String::new(),
-                item: apply_privacy(
-                    Item {
-                        thread: chat.thread.clone(),
-                        title: chat.title.clone(),
-                        snippet: String::new(),
-                        picture: chat.picture.clone(),
-                        at: 0,
-                        group: chat.group,
-                        unread: false,
-                    },
-                    &prefs,
-                ),
+                item: apply_privacy(item, &prefs),
             });
         }
         let lists = if source == Source::Recent { &inbox.recent } else { &inbox.items };
@@ -1045,6 +1051,20 @@ mod tests {
     }
 
     #[test]
+    fn a_list_keeps_the_pages_small_jpeg_but_not_other_data() {
+        let mut drawn = item("1");
+        drawn.picture = Some("data:image/jpeg;base64,/9j/4AAQSkZJRg==".into());
+        let mut svg = item("2");
+        svg.picture = Some("data:image/svg+xml;base64,PHN2Zz4=".into());
+        let mut huge = item("3");
+        huge.picture = Some(format!("data:image/jpeg;base64,{}", "A".repeat(40_000)));
+        let cleaned = clean(vec![drawn, svg, huge]).unwrap();
+        assert!(cleaned[0].picture.is_some());
+        assert_eq!(cleaned[1].picture, None);
+        assert_eq!(cleaned[2].picture, None, "a picture beyond the size limit is dropped");
+    }
+
+    #[test]
     fn the_last_chat_is_checked_and_survives_a_round_trip() {
         let chat = LastChat {
             thread: "123".into(),
@@ -1054,6 +1074,21 @@ mod tests {
         };
         let checked = check_last(chat.clone()).unwrap();
         assert_eq!(checked.picture, None, "only https pictures are kept");
+        let drawn = LastChat {
+            picture: Some("data:image/jpeg;base64,/9j/4AAQSkZJRg==".into()),
+            ..chat.clone()
+        };
+        assert!(check_last(drawn).unwrap().picture.is_some(), "the page's small JPEG is kept");
+        let script = LastChat {
+            picture: Some("data:image/svg+xml;base64,PHN2Zz4=".into()),
+            ..chat.clone()
+        };
+        assert_eq!(check_last(script).unwrap().picture, None);
+        let quote = LastChat {
+            picture: Some("data:image/jpeg;base64,abc\"onload=1".into()),
+            ..chat.clone()
+        };
+        assert_eq!(check_last(quote).unwrap().picture, None);
         assert!(check_last(LastChat { thread: "../x".into(), ..chat.clone() }).is_err());
         assert!(check_last(LastChat { title: "a\u{7}".into(), ..chat }).is_err());
         let stored: HashMap<String, LastChat> = HashMap::from([("a1".to_string(), checked)]);

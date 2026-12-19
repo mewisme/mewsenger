@@ -96,9 +96,10 @@ test('account and tab commands reach only the views that use them', () => {
 // filter edits Messenger's own requests on their way out, recovery watches its
 // connections and probes whether Messenger answers, downloads fetch a photo
 // the browser would not save, and the account part fetches the user's own
-// picture to shrink it for the tab.
+// picture to shrink it for the tab, and the inbox part fetches the pictures of
+// chats the same way, since the chat heads and the flyout cannot load them.
 const MAY_USE_SOCKETS = new Set(['80-privacy-typing.js', '90-recover.js']);
-const MAY_FETCH = new Set(['56-account-name.js', '90-recover.js', '94-downloads.js']);
+const MAY_FETCH = new Set(['55-inbox.js', '56-account-name.js', '90-recover.js', '94-downloads.js']);
 
 test('injected page scripts touch network primitives only where listed', () => {
   for (const name of parts) {
