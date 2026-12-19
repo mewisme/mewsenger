@@ -423,6 +423,68 @@ test('quick reply rejects malformed requests without queueing them', () => {
   assert.equal(p.window.__mewQuickReply(null), false);
 });
 
+// Round-trips through JSON: nested objects come from the page's vm realm.
+const mcpResults = (p) => p.events
+  .filter((e) => e.event.kind === 'mcp_result')
+  .map((e) => JSON.parse(JSON.stringify(e.event)));
+
+test('the agent bridge refuses requests it does not know and owes them no answer', () => {
+  const p = createPage();
+  assert.equal(p.window.__mewMcp({ id: 1, op: 'eval', code: '1' }), false);
+  assert.equal(p.window.__mewMcp({ id: 1, op: '__proto__' }), false);
+  assert.equal(p.window.__mewMcp({ id: 0, op: 'status' }), false);
+  assert.equal(p.window.__mewMcp({ id: 'x', op: 'status' }), false);
+  assert.equal(p.window.__mewMcp(null), false);
+  assert.deepEqual(mcpResults(p), []);
+});
+
+test('an agent message is typed into the chat and answered as an mcp_result, not a reply_result', async () => {
+  const p = createPage();
+  const field = fakeComposer();
+  p.setComposer(field);
+  assert.equal(p.window.__mewMcp({ id: 5, op: 'send', thread: '1', text: 'hello', nonce: 'mcp-5' }), true);
+  await p.settle();
+  assert.equal(field.sent, 'hello');
+  assert.deepEqual(mcpResults(p), [{ kind: 'mcp_result', id: 5, ok: true, data: { sent: true } }]);
+  assert.deepEqual(replyResults(p), []);
+});
+
+test('an agent message that does not go through says why and keeps the draft', async () => {
+  const p = createPage();
+  const field = fakeComposer({ text: 'half-written', sends: false });
+  p.setComposer(field);
+  p.window.__mewMcp({ id: 6, op: 'send', thread: '1', text: 'hello', nonce: 'mcp-6' });
+  await p.settle();
+  assert.equal(field.textContent, 'half-written');
+  assert.deepEqual(mcpResults(p), [{ kind: 'mcp_result', id: 6, ok: false, reason: 'send_failed' }]);
+});
+
+test('an agent message for a chat that is not in the list is reported, not typed elsewhere', async () => {
+  const p = createPage();
+  const field = fakeComposer();
+  p.setComposer(field);
+  p.window.__mewMcp({ id: 7, op: 'send', thread: '99', text: 'hello', nonce: 'mcp-7' });
+  await p.settle();
+  assert.equal(field.sent, undefined);
+  assert.deepEqual(mcpResults(p), [{ kind: 'mcp_result', id: 7, ok: false, reason: 'thread_not_found' }]);
+});
+
+test('bad agent arguments are answered with a reason', async () => {
+  const p = createPage();
+  p.window.__mewMcp({ id: 8, op: 'send', thread: '1', text: '', nonce: 'mcp-8' });
+  p.window.__mewMcp({ id: 9, op: 'messages', thread: '' });
+  p.window.__mewMcp({ id: 10, op: 'action', name: 'rm -rf' });
+  await p.settle();
+  assert.deepEqual(
+    mcpResults(p).map(({ id, ok, reason }) => ({ id, ok, reason })),
+    [
+      { id: 8, ok: false, reason: 'invalid_text' },
+      { id: 9, ok: false, reason: 'invalid_thread' },
+      { id: 10, ok: false, reason: 'unknown_action' },
+    ],
+  );
+});
+
 function pressKey(p, init) {
   const event = {
     defaultPrevented: false,

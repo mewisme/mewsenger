@@ -13,8 +13,18 @@ const pressEnter = (el) => {
     }));
   }
 };
-const reportReply = (nonce, ok, reason) =>
+// A caller inside the page (the agent bridge, 57-mcp.js) can wait for the
+// outcome of its own reply instead of the app being told.
+const replyWaiters = new Map();
+const reportReply = (nonce, ok, reason) => {
+  const waiter = replyWaiters.get(nonce);
+  if (waiter) {
+    replyWaiters.delete(nonce);
+    waiter({ ok, reason });
+    return;
+  }
   send(reason ? { kind: 'reply_result', nonce, ok, reason } : { kind: 'reply_result', nonce, ok });
+};
 async function runReply({ thread, text, nonce }) {
   if (threadFrom(location.href) !== thread) {
     const link = await until(() => [...document.querySelectorAll('a[href*="/t/"]')]
@@ -56,7 +66,7 @@ async function pumpReplies() {
     }
   } finally { replying = false; }
 }
-window.__mewQuickReply = (request) => {
+const queueReply = (request) => {
   const { thread, text, nonce } = request ?? {};
   if (!validId(thread) || !validId(nonce) || typeof text !== 'string' ||
       text.length === 0 || text.length > 2000) return false;
@@ -65,3 +75,4 @@ window.__mewQuickReply = (request) => {
   void pumpReplies();
   return true;
 };
+window.__mewQuickReply = queueReply;

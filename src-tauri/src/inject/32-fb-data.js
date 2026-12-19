@@ -33,6 +33,15 @@ const fbData = (() => {
 
   const idKey = (id) => [Number(BigInt(id) >> 32n), Number(BigInt(id) & 0xffffffffn)];
 
+  const unreadChats = async () => {
+    await fbModules.load(['MWPIsThreadUnread']);
+    const isUnread = fbModules.require('MWPIsThreadUnread')?.isThreadUnreadForViewer;
+    const { ReQL, db } = await database();
+    if (typeof isUnread !== 'function' || typeof ReQL.toArrayAsync !== 'function') throw new Error('unread test unavailable');
+    const all = await ReQL.toArrayAsync(ReQL.fromTableAscending(db.tables.threads));
+    return { ReQL, db, chats: all.filter((chat) => isUnread(chat) && !isMuted(chat)) };
+  };
+
   return {
     // The signed-in user's own profile picture, as a URL; null when unknown.
     async selfPictureUrl() {
@@ -49,12 +58,97 @@ const fbData = (() => {
     // "Unread message" marker decides, muted chats left out (as the badge in
     // Facebook's top bar leaves them out).
     async unreadThreadIds() {
-      await fbModules.load(['MWPIsThreadUnread']);
-      const isUnread = fbModules.require('MWPIsThreadUnread')?.isThreadUnreadForViewer;
+      const { chats } = await unreadChats();
+      return chats.map((chat) => String(int64(chat.threadKey)));
+    },
+    // The unread chats, newest first, as the flyout and chat heads list them:
+    // { thread, title, snippet, picture, at, group }. A one-to-one chat is
+    // keyed by the other person's id, so that contact names and draws it.
+    async unreadSummaries(limit = 20) {
+      const { ReQL, db, chats } = await unreadChats();
+      await fbModules.load(['getLSMediaContactProfilePictureUrl']).catch(() => {});
+      const newest = chats
+        .map((chat) => ({ chat, at: Number(int64(chat.lastActivityTimestampMs)) }))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, limit);
+      return Promise.all(newest.map(async ({ chat, at }) => {
+        const group = fbModules.require('LSMessagingThreadTypeUtil')?.isGroup?.(chat.threadType) === true;
+        const contact = group ? null : await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
+        const own = typeof chat.threadPictureUrl === 'string' ? chat.threadPictureUrl : null;
+        const url = own ?? (contact ? picture('getLSMediaContactProfilePictureUrl', contact) : null);
+        return {
+          thread: String(int64(chat.threadKey)),
+          title: String(chat.threadName || contact?.name || ''),
+          snippet: typeof chat.snippet === 'string' ? chat.snippet : '',
+          picture: typeof url === 'string' ? url : null,
+          at,
+          group,
+        };
+      }));
+    },
+    // The chats the database holds, newest first: { thread, title, snippet,
+    // at, group, unread, muted }. Read for the agent bridge (57-mcp.js).
+    async chats(limit = 30) {
       const { ReQL, db } = await database();
-      if (typeof isUnread !== 'function' || typeof ReQL.toArrayAsync !== 'function') throw new Error('unread test unavailable');
-      const chats = await ReQL.toArrayAsync(ReQL.fromTableAscending(db.tables.threads));
-      return chats.filter((chat) => isUnread(chat) && !isMuted(chat)).map((chat) => String(int64(chat.threadKey)));
+      await fbModules.load(['MWPIsThreadUnread']).catch(() => {});
+      const isUnread = fbModules.require('MWPIsThreadUnread')?.isThreadUnreadForViewer;
+      const all = await ReQL.toArrayAsync(ReQL.fromTableAscending(db.tables.threads));
+      const typeUtil = fbModules.require('LSMessagingThreadTypeUtil');
+      const newest = all
+        .map((chat) => ({ chat, at: Number(int64(chat.lastActivityTimestampMs)) }))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, limit);
+      return Promise.all(newest.map(async ({ chat, at }) => {
+        const group = typeUtil?.isGroup?.(chat.threadType) === true;
+        // A one-to-one chat has no name of its own: it is the other person's.
+        const contact = chat.threadName || group
+          ? null
+          : await row(ReQL, db.tables.contacts, chat.threadKey).catch(() => null);
+        return {
+          thread: String(int64(chat.threadKey)),
+          title: String(chat.threadName || contact?.name || ''),
+          snippet: typeof chat.snippet === 'string' ? chat.snippet : '',
+          at,
+          group,
+          unread: typeof isUnread === 'function' ? isUnread(chat) === true : false,
+          muted: isMuted(chat),
+        };
+      }));
+    },
+    // The newest messages of one chat that the database holds, oldest first:
+    // { id, sender, sender_name, mine, text, at }. Messenger loads a chat's
+    // history into the database as it is scrolled, so a chat never opened
+    // here may have few.
+    async messages(thread, limit = 20) {
+      const { ReQL, db } = await database();
+      if (!db.tables.messages) throw new Error('shape-mismatch');
+      const rows = await ReQL.toArrayAsync(
+        ReQL.fromTableAscending(db.tables.messages).getKeyRange(idKey(thread)));
+      const me = String(fbModules.require('CurrentUserInitialData')?.USER_ID ?? '');
+      const newest = rows
+        .map((message) => ({ message, at: Number(int64(message.timestampMs)) }))
+        .sort((a, b) => a.at - b.at)
+        .slice(-limit);
+      const names = new Map();
+      const nameOf = async (message) => {
+        const sender = String(int64(message.senderId));
+        if (!names.has(sender)) {
+          const contact = await row(ReQL, db.tables.contacts, message.senderId).catch(() => null);
+          names.set(sender, String(contact?.name || ''));
+        }
+        return names.get(sender);
+      };
+      return Promise.all(newest.map(async ({ message, at }) => {
+        const sender = String(int64(message.senderId));
+        return {
+          id: String(message.messageId ?? ''),
+          sender,
+          sender_name: await nameOf(message),
+          mine: sender === me,
+          text: typeof message.text === 'string' ? message.text : '',
+          at,
+        };
+      }));
     },
     // Whether a message needs no notification: sent long ago, or in a chat
     // already read past it (on another device, say).
