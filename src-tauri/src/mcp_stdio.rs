@@ -4,7 +4,7 @@
 //! answer. The app must be running with a permission switched on.
 
 use std::{
-    io::{BufRead, Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
     time::Duration,
 };
@@ -27,7 +27,9 @@ struct Answer {
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// The data of a chunked body. Sizes count bytes, so this works on bytes.
@@ -48,11 +50,10 @@ fn dechunk(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// One HTTP/1.1 POST to the app on this computer. The server answers with
-/// `Connection: close`, so the answer is whatever the socket holds at its end.
-fn post(target: &Target, headers: &[(&str, String)], body: &str) -> Result<Answer, String> {
-    let mut stream = TcpStream::connect(("127.0.0.1", target.port)).map_err(|_| "Mewsenger is not running".to_string())?;
-    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
+/// Connects to the app and sends one POST; the answer is still to be read.
+fn open(target: &Target, headers: &[(&str, String)], body: &str) -> Result<TcpStream, String> {
+    let mut stream = TcpStream::connect(("127.0.0.1", target.port))
+        .map_err(|_| "Mewsenger is not running".to_string())?;
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
     let mut request = format!(
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nConnection: close\r\nContent-Length: {}\r\n",
@@ -68,6 +69,14 @@ fn post(target: &Target, headers: &[(&str, String)], body: &str) -> Result<Answe
     stream
         .write_all(request.as_bytes())
         .map_err(|_| "could not reach Mewsenger".to_string())?;
+    Ok(stream)
+}
+
+/// One HTTP/1.1 POST to the app on this computer. The server answers with
+/// `Connection: close`, so the answer is whatever the socket holds at its end.
+fn post(target: &Target, headers: &[(&str, String)], body: &str) -> Result<Answer, String> {
+    let mut stream = open(target, headers, body)?;
+    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let mut raw = Vec::new();
     stream
         .read_to_end(&mut raw)
@@ -84,14 +93,16 @@ fn post(target: &Target, headers: &[(&str, String)], body: &str) -> Result<Answe
     let header = |wanted: &str| {
         head.lines().skip(1).find_map(|line| {
             let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case(wanted).then(|| value.trim().to_string())
+            name.eq_ignore_ascii_case(wanted)
+                .then(|| value.trim().to_string())
         })
     };
-    let body = if header("transfer-encoding").is_some_and(|value| value.eq_ignore_ascii_case("chunked")) {
-        dechunk(body)
-    } else {
-        body.to_vec()
-    };
+    let body =
+        if header("transfer-encoding").is_some_and(|value| value.eq_ignore_ascii_case("chunked")) {
+            dechunk(body)
+        } else {
+            body.to_vec()
+        };
     Ok(Answer {
         status,
         content_type: header("content-type").unwrap_or_default(),
@@ -120,7 +131,8 @@ fn target() -> Result<Target, String> {
 }
 
 fn failure(id: &Value, message: &str) -> String {
-    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": message } }).to_string()
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": message } })
+        .to_string()
 }
 
 /// Every JSON message in an answer: a plain body, or the `data:` lines of an
@@ -146,14 +158,28 @@ fn messages(content_type: &str, body: &str) -> Vec<String> {
     }
 }
 
-fn forward(target: &Target, line: &str) -> Result<Vec<String>, String> {
-    let message: Value = serde_json::from_str(line).map_err(|_| "not JSON".to_string())?;
+/// Prints one message line. False when stdout is gone.
+fn emit(message: &str) -> bool {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{message}").and_then(|_| out.flush()).is_ok()
+}
+
+fn headers_for(message: &Value) -> Vec<(&'static str, String)> {
     let mut headers = vec![
         ("Content-Type", "application/json".to_string()),
         ("Accept", "application/json, text/event-stream".to_string()),
     ];
     if let Some(method) = message.get("method").and_then(Value::as_str) {
         headers.push(("Mcp-Method", method.to_string()));
+    }
+    // The newest protocol asks for the name of what is called in a header too.
+    let named = match message.get("method").and_then(Value::as_str) {
+        Some("tools/call" | "prompts/get") => message.pointer("/params/name"),
+        Some("resources/read") => message.pointer("/params/uri"),
+        _ => None,
+    };
+    if let Some(name) = named.and_then(Value::as_str) {
+        headers.push(("Mcp-Name", name.to_string()));
     }
     // A request that names its protocol version in the body must say so in a
     // header too.
@@ -164,6 +190,95 @@ fn forward(target: &Target, line: &str) -> Result<Vec<String>, String> {
     {
         headers.push(("MCP-Protocol-Version", version.to_string()));
     }
+    headers
+}
+
+/// The `data:` payloads in the text so far; what follows the last newline
+/// stays in `pending` for the next piece.
+fn take_data_lines(pending: &mut String) -> Vec<String> {
+    let mut found = Vec::new();
+    while let Some(end) = pending.find('\n') {
+        let line: String = pending.drain(..=end).collect();
+        if let Some(data) = line.trim_end().strip_prefix("data:") {
+            let data = data.trim();
+            if !data.is_empty() {
+                found.push(data.to_string());
+            }
+        }
+    }
+    found
+}
+
+/// A `subscriptions/listen` request has no end: its answer is a stream of
+/// notifications. They are passed on as they arrive, from a thread of their
+/// own so that the requests after it are still served.
+fn listen(target: &Target, headers: &[(&str, String)], line: &str, id: Option<Value>) {
+    let stream = match open(target, headers, line) {
+        Ok(stream) => stream,
+        Err(message) => {
+            if let Some(id) = id {
+                emit(&failure(&id, &message));
+            }
+            return;
+        }
+    };
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stream);
+        let mut chunked = false;
+        loop {
+            let mut head = String::new();
+            if reader.read_line(&mut head).unwrap_or(0) == 0 {
+                return;
+            }
+            let head = head.trim_end().to_ascii_lowercase();
+            if head.is_empty() {
+                break;
+            }
+            if head.starts_with("transfer-encoding:") && head.contains("chunked") {
+                chunked = true;
+            }
+        }
+        let mut pending = String::new();
+        let mut piece = Vec::new();
+        loop {
+            piece.clear();
+            if chunked {
+                let mut size = String::new();
+                if reader.read_line(&mut size).unwrap_or(0) == 0 {
+                    return;
+                }
+                let Ok(size) = usize::from_str_radix(size.trim(), 16) else {
+                    return;
+                };
+                if size == 0 {
+                    return;
+                }
+                piece.resize(size, 0);
+                if reader.read_exact(&mut piece).is_err() {
+                    return;
+                }
+                let mut crlf = [0u8; 2];
+                let _ = reader.read_exact(&mut crlf);
+            } else {
+                let mut buffer = [0u8; 4096];
+                match reader.read(&mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(count) => piece.extend_from_slice(&buffer[..count]),
+                }
+            }
+            pending.push_str(&String::from_utf8_lossy(&piece));
+            for data in take_data_lines(&mut pending) {
+                if !emit(&data) {
+                    return;
+                }
+            }
+        }
+    });
+}
+
+fn forward(target: &Target, line: &str) -> Result<Vec<String>, String> {
+    let message: Value = serde_json::from_str(line).map_err(|_| "not JSON".to_string())?;
+    let headers = headers_for(&message);
     let answer = post(target, &headers, line)?;
     if answer.status == 401 {
         return Err("the token in mcp.json was refused".into());
@@ -178,7 +293,6 @@ pub fn run() -> i32 {
         eprintln!("{message}");
     }
     let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout().lock();
     for line in stdin.lock().lines() {
         let Ok(line) = line else {
             break;
@@ -186,9 +300,16 @@ pub fn run() -> i32 {
         if line.trim().is_empty() {
             continue;
         }
-        let id = serde_json::from_str::<Value>(&line)
-            .ok()
+        let parsed = serde_json::from_str::<Value>(&line).ok();
+        let id = parsed
+            .as_ref()
             .and_then(|message| message.get("id").cloned());
+        if let (Ok(target), Some(message)) = (&target, &parsed) {
+            if message.get("method").and_then(Value::as_str) == Some("subscriptions/listen") {
+                listen(target, &headers_for(message), &line, id);
+                continue;
+            }
+        }
         let answers = match &target {
             Ok(target) => forward(target, &line),
             Err(message) => Err(message.clone()),
@@ -199,7 +320,7 @@ pub fn run() -> i32 {
             Err(message) => id.iter().map(|id| failure(id, &message)).collect(),
         };
         for message in out {
-            if writeln!(stdout, "{message}").and_then(|_| stdout.flush()).is_err() {
+            if !emit(&message) {
                 return 1;
             }
         }
@@ -214,18 +335,37 @@ mod tests {
     #[test]
     fn an_event_stream_gives_one_message_per_data_line() {
         let body = "event: message\ndata: {\"a\":1}\n\ndata: {\"b\":2}\n\n";
-        assert_eq!(messages("text/event-stream", body), vec!["{\"a\":1}", "{\"b\":2}"]);
+        assert_eq!(
+            messages("text/event-stream", body),
+            vec!["{\"a\":1}", "{\"b\":2}"]
+        );
     }
 
     #[test]
     fn a_json_body_is_one_line_and_an_empty_one_is_nothing() {
-        assert_eq!(messages("application/json", "{\n \"a\": 1\n}\n"), vec!["{\"a\":1}"]);
+        assert_eq!(
+            messages("application/json", "{\n \"a\": 1\n}\n"),
+            vec!["{\"a\":1}"]
+        );
         assert!(messages("application/json", "").is_empty());
     }
 
     #[test]
+    fn stream_data_lines_are_taken_whole_and_the_rest_waits() {
+        let mut pending = "event: message\ndata: {\"a\":1}\n\ndata: {\"b\"".to_string();
+        assert_eq!(take_data_lines(&mut pending), vec!["{\"a\":1}"]);
+        assert_eq!(pending, "data: {\"b\"");
+        pending.push_str(":2}\n");
+        assert_eq!(take_data_lines(&mut pending), vec!["{\"b\":2}"]);
+        assert!(pending.is_empty());
+    }
+
+    #[test]
     fn chunked_bodies_are_joined() {
-        assert_eq!(dechunk(b"5\r\nhello\r\n7\r\n w\xc3\xb6rld\r\n0\r\n\r\n"), "hello wörld".as_bytes());
+        assert_eq!(
+            dechunk(b"5\r\nhello\r\n7\r\n w\xc3\xb6rld\r\n0\r\n\r\n"),
+            "hello wörld".as_bytes()
+        );
     }
 
     #[test]
