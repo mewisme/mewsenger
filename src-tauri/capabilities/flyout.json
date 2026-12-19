@@ -1,0 +1,14 @@
+{
+  "identifier": "flyout",
+  "description": "Tray flyout: the unread chats",
+  "webviews": [
+    "flyout"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-list-inbox",
+    "allow-open-thread",
+    "allow-flyout-action"
+  ]
+}

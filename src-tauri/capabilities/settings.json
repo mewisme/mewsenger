@@ -12,6 +12,8 @@
     "allow-set-preference",
     "allow-set-theme-preference",
     "allow-set-update-schedule",
+    "allow-set-choice-preference",
+    "allow-set-account-muted",
     "allow-open-project-link",
     "allow-get-update-state",
     "allow-check-update",
@@ -22,6 +24,8 @@
     "allow-add-account",
     "allow-remove-account",
     "allow-open-account",
+    "allow-mcp-info",
+    "allow-mcp-regenerate-token",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled"

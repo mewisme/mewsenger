@@ -48,6 +48,8 @@ fn main() {
             "list_accounts",
             "add_account",
             "set_update_schedule",
+            "set_choice_preference",
+            "set_account_muted",
             "open_project_link",
             "remove_account",
             "open_account",
@@ -56,6 +58,12 @@ fn main() {
             "tab_shortcut",
             "open_tab_menu",
             "close_tab_menu",
+            "list_inbox",
+            "open_thread",
+            "dismiss_head",
+            "flyout_action",
+            "mcp_info",
+            "mcp_regenerate_token",
         ]),
     ))
     .expect("could not prepare Tauri application");

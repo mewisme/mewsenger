@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::{accounts, notifications};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder},
-    tray::{TrayIconBuilder, TrayIconEvent},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     App, AppHandle, Manager, Window, WindowEvent,
 };
 use tauri_plugin_notification::NotificationExt;
@@ -30,7 +30,14 @@ fn is_messenger_fallback(notification: &tauri_plugin_notification::ActiveNotific
 /// returns that account.
 fn open_notification_thread(app: &AppHandle, notification_id: i32) -> Option<String> {
     let (account, url) = notifications::clicked_thread(app, notification_id)?;
-    let webview = app.get_webview(&accounts::remote_label(&account))?;
+    navigate_thread(app, &account, &url)?;
+    Some(account)
+}
+
+/// Shows `url` in `account`'s Messenger page; None when the page is not there
+/// or is not on a Messenger origin.
+fn navigate_thread(app: &AppHandle, account: &str, url: &tauri::Url) -> Option<()> {
+    let webview = app.get_webview(&accounts::remote_label(account))?;
     // A toast must not interrupt Messenger login or an external redirect.
     if !webview
         .url()
@@ -46,7 +53,45 @@ fn open_notification_thread(app: &AppHandle, notification_id: i32) -> Option<Str
     let _ = webview.eval(format!(
         "window.__mewOpenThread?.({target}) || window.location.assign({target});"
     ));
-    Some(account)
+    Some(())
+}
+
+/// Shows a conversation of `account` from the flyout or a chat head.
+pub(crate) fn open_thread(app: &AppHandle, account: &str, thread: &str) -> Result<(), String> {
+    if accounts::snapshot(app).account(account).is_none() {
+        return Err("unknown account".into());
+    }
+    let url = notifications::thread_url(thread).ok_or("invalid conversation id")?;
+    show_account(app, account);
+    navigate_thread(app, account, &url);
+    Ok(())
+}
+
+/// Whether the main window is in front of the user.
+pub(crate) fn main_active(app: &AppHandle) -> bool {
+    app.get_window(MAIN).is_some_and(|window| {
+        window.is_visible().unwrap_or(false)
+            && !window.is_minimized().unwrap_or(false)
+            && window.is_focused().unwrap_or(false)
+    })
+}
+
+/// The global shortcut: hides the main window when it is in front, shows it
+/// otherwise. Without a tray a hidden window could not come back, so it is
+/// minimized then.
+pub(crate) fn toggle_main(app: &AppHandle) {
+    if !main_active(app) {
+        show_main(app);
+        return;
+    }
+    if let Some(window) = app.get_window(MAIN) {
+        if TRAY_AVAILABLE.load(Ordering::Relaxed) {
+            let _ = window.hide();
+        } else {
+            let _ = window.minimize();
+        }
+    }
+    crate::inbox::sync_heads(app);
 }
 
 fn show_window(window: &Window) {
@@ -164,10 +209,27 @@ pub fn setup(app: &mut App) -> tauri::Result<()> {
         .tooltip("Mewsenger")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::DoubleClick { .. } = event {
-                show_main(tray.app_handle());
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::DoubleClick { .. } => show_main(tray.app_handle()),
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                ..
+            } if crate::prefs::current(tray.app_handle()).flyout_on_tray_click => {
+                let scale = tray
+                    .app_handle()
+                    .get_window(MAIN)
+                    .and_then(|window| window.scale_factor().ok())
+                    .unwrap_or(1.0);
+                let position = rect.position.to_physical::<f64>(scale);
+                let size = rect.size.to_physical::<f64>(scale);
+                crate::inbox::toggle_flyout(
+                    tray.app_handle(),
+                    (position.x, position.y, size.width, size.height),
+                );
             }
+            _ => {}
         });
     if let Some(icon) = icon {
         tray = tray.icon(icon);
@@ -191,6 +253,18 @@ pub fn set_tray_tooltip(app: &AppHandle, unread: usize) {
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    match (window.label(), event) {
+        (crate::inbox::FLYOUT, WindowEvent::Focused(false)) => {
+            crate::inbox::flyout_blurred(window.app_handle());
+            return;
+        }
+        (crate::inbox::HEADS, WindowEvent::Moved(position)) => {
+            crate::inbox::heads_moved(window.app_handle(), *position);
+            return;
+        }
+        (MAIN, WindowEvent::Focused(_)) => crate::inbox::sync_heads(window.app_handle()),
+        _ => {}
+    }
     if !is_account_window(window.label()) {
         return;
     }
@@ -199,6 +273,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         if TRAY_AVAILABLE.load(Ordering::Relaxed) && crate::prefs::current(app).close_to_tray {
             api.prevent_close();
             let _ = window.hide();
+            crate::inbox::sync_heads(app);
         } else {
             // Settings or a popup may still be open; closing the main window
             // ends the app.

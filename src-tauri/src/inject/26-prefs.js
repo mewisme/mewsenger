@@ -12,6 +12,7 @@ const mewPrefs = (() => {
     hideAvatars: false,
     redactMode: false,
     spellCheck: true,
+    stayUnseen: true,
     autoRecover: true,
     readAhead: false,
     doubleClickReply: false,

@@ -3,10 +3,16 @@ mod appid;
 mod desktop;
 mod diagnostics;
 mod downloads;
+mod hotkey;
+mod inbox;
 mod links;
+mod mcp;
+mod mcp_stdio;
+mod mcp_tools;
 mod migrate;
 mod notifications;
 mod prefs;
+mod presence;
 mod shell;
 mod site;
 mod toast;
@@ -56,6 +62,14 @@ fn open_popup<R: Runtime>(
     }
 }
 
+/// `mewsenger --mcp-stdio`: the MCP server's stdio entry (see mcp_stdio.rs).
+/// Returns the exit code, or `None` when the arguments ask for the app.
+pub fn mcp_stdio_requested() -> Option<i32> {
+    std::env::args()
+        .any(|arg| arg == "--mcp-stdio")
+        .then(mcp_stdio::run)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -63,6 +77,7 @@ pub fn run() {
         }))
         .manage(std::sync::Mutex::new(notifications::Registry::default()))
         .manage(std::sync::Mutex::new(downloads::DownloadState::default()))
+        .manage(std::sync::Mutex::new(inbox::Inbox::default()))
         .invoke_handler(tauri::generate_handler![
             notifications::notification_event,
             notifications::test_notification,
@@ -72,6 +87,7 @@ pub fn run() {
             prefs::set_preference,
             prefs::set_theme_preference,
             prefs::set_update_schedule,
+            prefs::set_choice_preference,
             links::open_project_link,
             downloads::reveal_last_download,
             updater::get_update_state,
@@ -86,7 +102,14 @@ pub fn run() {
             accounts::move_tab,
             accounts::tab_shortcut,
             accounts::open_tab_menu,
-            accounts::close_tab_menu
+            accounts::close_tab_menu,
+            accounts::set_account_muted,
+            inbox::list_inbox,
+            inbox::open_thread,
+            inbox::dismiss_head,
+            inbox::flyout_action,
+            mcp::mcp_info,
+            mcp::mcp_regenerate_token
         ])
         .on_window_event(|window, event| {
             desktop::on_window_event(window, event);
@@ -100,6 +123,7 @@ pub fn run() {
             }
         })
         .plugin(tauri_plugin_positioner::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
@@ -112,8 +136,12 @@ pub fn run() {
             appid::register(app.handle());
             let saved = prefs::load(app.handle());
             prefs::apply_theme(app.handle(), saved.theme);
+            if let Err(error) = hotkey::apply(app.handle(), saved.hotkey) {
+                eprintln!("could not register the global shortcut: {error}");
+            }
             app.manage(std::sync::Mutex::new(saved));
             app.manage(std::sync::Mutex::new(accounts::load(app.handle())));
+            app.manage(std::sync::Mutex::new(mcp::load(app.handle())));
             let updater_configured = updater::configured(app.handle());
             app.manage(std::sync::Mutex::new(updater::initial_state(
                 updater_configured,
@@ -143,6 +171,8 @@ pub fn run() {
                 desktop::TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed),
             );
             shell::apply_layout(app.handle(), show);
+            presence::start(app.handle());
+            mcp::sync(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

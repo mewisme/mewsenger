@@ -100,7 +100,7 @@ impl Registry {
 
 const TOAST_LIFETIME: Duration = Duration::from_secs(600);
 
-fn routable_thread(thread: &str) -> bool {
+pub(crate) fn routable_thread(thread: &str) -> bool {
     !thread.is_empty()
         && thread.len() <= 160
         && thread
@@ -108,7 +108,7 @@ fn routable_thread(thread: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"_-:.".contains(&c))
 }
 
-fn thread_url(thread: &str) -> Option<Url> {
+pub(crate) fn thread_url(thread: &str) -> Option<Url> {
     if !routable_thread(thread) {
         return None;
     }
@@ -163,7 +163,7 @@ fn thread_group(account: &str, thread: Option<&str>) -> String {
 
 /// Trimmed reply text, or `None` when it is empty, too long or has control
 /// characters other than a newline.
-fn validate_reply(text: &str) -> Option<String> {
+pub(crate) fn validate_reply(text: &str) -> Option<String> {
     let text = text.trim();
     let valid = !text.is_empty()
         && text.chars().count() <= MAX_REPLY_CHARS
@@ -228,7 +228,7 @@ fn in_background(app: &AppHandle, account: &str) -> bool {
     })
 }
 
-fn notice(app: &AppHandle, body: &str) {
+pub(crate) fn notice(app: &AppHandle, body: &str) {
     if let Err(error) = with_sound(app.notification().builder())
         .title("Mewsenger")
         .body(body)
@@ -366,6 +366,9 @@ pub enum MessageEvent {
     Unread {
         threads: Vec<String>,
     },
+    Inbox {
+        items: Vec<crate::inbox::Item>,
+    },
     Read {
         thread_id: String,
     },
@@ -375,6 +378,13 @@ pub enum MessageEvent {
     ReplyResult {
         nonce: String,
         ok: bool,
+        reason: Option<String>,
+    },
+    /// The answer to a request of the MCP server (see mcp.rs).
+    McpResult {
+        id: u64,
+        ok: bool,
+        data: Option<serde_json::Value>,
         reason: Option<String>,
     },
     Shortcut {
@@ -599,6 +609,12 @@ pub fn notification_event(
             if how == Delivery::None {
                 return Ok(());
             }
+            // A muted account's messages still count as unread; they just
+            // make no sound, toast or tab alert.
+            if crate::accounts::is_muted(&app, &account) {
+                registry.state(&account).seen.insert(id, now);
+                return Ok(());
+            }
             let preview = prefs.lock().map(|p| p.notification_preview).unwrap_or(true);
             let (title, body) = notification_text(preview, title, body);
             if how == Delivery::TabAlert {
@@ -665,6 +681,10 @@ pub fn notification_event(
             // delivered toasts from Action Center (Windows toasts we created).
             clear_thread(&mut registry, &account, &thread_id);
             remove_thread_toasts(&app, &account, &thread_id);
+            crate::inbox::remove_thread(&app, &account, &thread_id);
+        }
+        MessageEvent::Inbox { items } => {
+            crate::inbox::update(&app, &account, items)?;
         }
         MessageEvent::AccountName { name, picture } => {
             crate::accounts::set_display_name(&app, &account, &name, picture.as_deref())?;
@@ -675,6 +695,7 @@ pub fn notification_event(
         MessageEvent::Reset => {
             reset_view_state(&mut registry, &account);
             toast::clear_account(&app, &account);
+            crate::inbox::clear_account(&app, &account);
             unread_change = true;
         }
         MessageEvent::ReplyResult { nonce, ok, reason } => {
@@ -690,6 +711,12 @@ pub fn notification_event(
                     notice(&app, REPLY_FAILED_NOTICE);
                 }
             }
+        }
+        MessageEvent::McpResult { id, ok, data, reason } => {
+            if let Some(reason) = &reason {
+                safe_string(reason, 40).ok_or("invalid request reason")?;
+            }
+            crate::mcp::page_result(&app, &account, id, ok, data, reason)?;
         }
         MessageEvent::Session { state } => {
             let signed_in = parse_session(&state)?;
@@ -716,6 +743,7 @@ fn remove_thread_toasts(app: &AppHandle, account: &str, thread: &str) {
 /// and refreshes the totals.
 pub fn account_closed(app: &AppHandle, account: &str) {
     toast::clear_account(app, account);
+    crate::inbox::clear_account(app, account);
     let Some(registry) = app.try_state::<Mutex<Registry>>() else {
         return;
     };

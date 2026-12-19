@@ -119,7 +119,7 @@ test('unread comes from Messenger\'s database: muted chats are left out, unseen 
   await page.advance(3000);
   const unread = page.events.filter(({ event }) => event.kind === 'unread').at(-1).event.threads;
   assert.deepEqual([...unread].sort(), ['1', '9']);
-  assert.equal(page.events.some(({ event }) => event.kind !== 'unread'), false, 'what the database reveals late is not news');
+  assert.equal(page.events.some(({ event }) => event.kind !== 'unread' && event.kind !== 'inbox'), false, 'what the database reveals late is not news');
 });
 
 test('the row text is used where the database is unavailable', async () => {

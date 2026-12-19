@@ -39,11 +39,12 @@ test('local views receive exactly the commands they use', () => {
   assert.deepEqual(byId('settings').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:app:allow-version',
     'allow-get-preferences', 'allow-set-preference',
-    'allow-set-theme-preference', 'allow-set-update-schedule', 'allow-open-project-link',
+    'allow-set-theme-preference', 'allow-set-update-schedule',
+    'allow-set-choice-preference', 'allow-set-account-muted', 'allow-open-project-link',
     'allow-get-update-state', 'allow-check-update', 'allow-install-update',
     'allow-get-diagnostics', 'allow-test-notification', 'allow-list-accounts',
     'allow-add-account', 'allow-remove-account',
-    'allow-open-account',
+    'allow-open-account', 'allow-mcp-info', 'allow-mcp-regenerate-token',
     'autostart:allow-enable', 'autostart:allow-disable', 'autostart:allow-is-enabled',
   ]);
   assert.equal(byId('default'), undefined);
@@ -104,5 +105,22 @@ test('injected page scripts touch network primitives only where listed', () => {
     assert.ok(!/XMLHttpRequest|sendBeacon/.test(source), `${name} uses XMLHttpRequest or sendBeacon`);
     assert.ok(MAY_USE_SOCKETS.has(name) || !/WebSocket/.test(source), `${name} touches WebSocket`);
     assert.ok(MAY_FETCH.has(name) || !/\bfetch\b/.test(source.replace(/\/\/.*$/gm, '')), `${name} uses fetch`);
+  }
+});
+
+test('the flyout and the chat heads get only the inbox commands they use', () => {
+  assert.deepEqual(byId('flyout').webviews, ['flyout']);
+  assert.deepEqual(byId('flyout').permissions, [
+    'core:event:allow-listen', 'core:event:allow-unlisten',
+    'allow-list-inbox', 'allow-open-thread', 'allow-flyout-action',
+  ]);
+  assert.deepEqual(byId('heads').webviews, ['heads']);
+  assert.deepEqual(byId('heads').permissions, [
+    'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
+    'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-flyout-action',
+  ]);
+  for (const capability of capabilities) {
+    if (capability.identifier === 'flyout' || capability.identifier === 'heads') continue;
+    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|flyout-action/.test(p)), capability.identifier);
   }
 });

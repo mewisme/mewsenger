@@ -1,0 +1,16 @@
+{
+  "identifier": "heads",
+  "description": "Floating chat heads: unread chats as bubbles",
+  "webviews": [
+    "heads"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-list-inbox",
+    "allow-open-thread",
+    "allow-dismiss-head",
+    "allow-flyout-action"
+  ]
+}

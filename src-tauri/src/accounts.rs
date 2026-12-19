@@ -23,6 +23,14 @@ pub struct Account {
     /// Their profile picture as a small JPEG data URL, as the page reports it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<String>,
+    /// No toasts, tab alerts or chat heads for this account; its unread count
+    /// and the flyout stay.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Account {
@@ -55,6 +63,7 @@ impl Default for Config {
                 name: "Account 1".into(),
                 display_name: None,
                 picture: None,
+                muted: false,
             }],
         }
     }
@@ -151,10 +160,28 @@ impl Config {
             name,
             display_name: None,
             picture: None,
+            muted: false,
         });
         self.open.push(id.clone());
         self.active = id.clone();
         Ok(id)
+    }
+
+    /// Whether `id` is a known account that is muted.
+    pub fn is_muted(&self, id: &str) -> bool {
+        self.account(id).is_some_and(|a| a.muted)
+    }
+
+    /// Mutes or unmutes `id`; true when that changed anything.
+    pub fn set_muted(&mut self, id: &str, muted: bool) -> Result<bool, String> {
+        let account = self
+            .accounts
+            .iter_mut()
+            .find(|a| a.id == id)
+            .ok_or("unknown account")?;
+        let changed = account.muted != muted;
+        account.muted = muted;
+        Ok(changed)
     }
 
     /// Records whose Messenger account `id` is, with their picture when the
@@ -501,10 +528,40 @@ pub fn add_account(
     name: String,
 ) -> Result<Config, String> {
     tab_views(&webview)?;
-    let (_, config) = mutate(&app, |c| c.add(&name))?;
-    crate::desktop::sync_accounts_menu(&app);
-    announce(&app, &config);
-    crate::shell::sync_tabs(&app, || {});
+    add(&app, &name)
+}
+
+pub(crate) fn add(app: &AppHandle, name: &str) -> Result<Config, String> {
+    let (_, config) = mutate(app, |c| c.add(name))?;
+    crate::desktop::sync_accounts_menu(app);
+    announce(app, &config);
+    crate::shell::sync_tabs(app, || {});
+    Ok(config)
+}
+
+/// Whether an account's toasts, tab alerts and chat heads are off.
+pub fn is_muted(app: &AppHandle, id: &str) -> bool {
+    snapshot(app).is_muted(id)
+}
+
+#[tauri::command]
+pub fn set_account_muted(
+    app: AppHandle,
+    webview: tauri::Webview,
+    id: String,
+    muted: bool,
+) -> Result<Config, String> {
+    settings_view(&webview)?;
+    set_muted(&app, &id, muted)
+}
+
+/// Mutes or unmutes `id`, telling the settings view and the chat heads.
+pub fn set_muted(app: &AppHandle, id: &str, muted: bool) -> Result<Config, String> {
+    let (changed, config) = mutate(app, |c| c.set_muted(id, muted))?;
+    if changed {
+        announce(app, &config);
+        crate::inbox::changed(app);
+    }
     Ok(config)
 }
 
@@ -515,11 +572,16 @@ pub fn remove_account(
     id: String,
 ) -> Result<Config, String> {
     settings_view(&webview)?;
-    let (_, config) = mutate(&app, |c| c.remove(&id))?;
-    crate::desktop::sync_accounts_menu(&app);
-    announce(&app, &config);
+    remove(&app, &id)
+}
+
+pub(crate) fn remove(app: &AppHandle, id: &str) -> Result<Config, String> {
+    let (_, config) = mutate(app, |c| c.remove(id))?;
+    crate::desktop::sync_accounts_menu(app);
+    announce(app, &config);
     let cleanup_app = app.clone();
-    crate::shell::sync_tabs(&app, move || {
+    let id = id.to_string();
+    crate::shell::sync_tabs(app, move || {
         crate::notifications::account_closed(&cleanup_app, &id);
         remove_data_directory(&cleanup_app, &id);
     });
@@ -552,7 +614,7 @@ pub fn open_account(app: AppHandle, webview: tauri::Webview, id: String) -> Resu
 
 /// Closes the tab. A signed-in account, its login and its data stay; one that
 /// never signed in is deleted with its profile.
-fn close(app: &AppHandle, id: &str) -> Result<Config, String> {
+pub(crate) fn close(app: &AppHandle, id: &str) -> Result<Config, String> {
     let (discarded, config) = mutate(app, |c| c.close_and_discard(id))?;
     if discarded {
         crate::desktop::sync_accounts_menu(app);
@@ -908,12 +970,29 @@ mod tests {
     }
 
     #[test]
+    fn muting_is_per_account_and_survives_a_restart() {
+        let mut config = Config::default();
+        let second = config.add("Work").unwrap();
+        assert!(!config.is_muted(&second));
+        assert_eq!(config.set_muted(&second, true), Ok(true));
+        assert_eq!(config.set_muted(&second, true), Ok(false));
+        assert!(config.is_muted(&second));
+        assert!(!config.is_muted(FIRST));
+        assert!(config.set_muted("a99", true).is_err());
+        let stored = serde_json::to_string(&config).unwrap();
+        assert!(from_json(&stored).is_muted(&second));
+        // Files from before muting have no such field.
+        assert!(!from_json(r#"{"accounts":[{"id":"a1","name":"Main"}]}"#).is_muted(FIRST));
+    }
+
+    #[test]
     fn local_view_query_survives_commas_colons_and_non_ascii() {
         let a = Account {
             id: "a2".into(),
             name: "Given".into(),
             display_name: Some("Work, home: é".into()),
             picture: None,
+            muted: false,
         };
         let value = accounts_param(&[&a]);
         assert!(value

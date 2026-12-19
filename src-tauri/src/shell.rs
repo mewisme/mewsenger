@@ -41,11 +41,15 @@ pub enum LocalKind {
     Settings,
     Titlebar,
     TabMenu,
+    Flyout,
+    Heads,
 }
 
 pub(crate) fn local_kind(label: &str) -> Option<LocalKind> {
     match label {
         SETTINGS => Some(LocalKind::Settings),
+        crate::inbox::FLYOUT => Some(LocalKind::Flyout),
+        crate::inbox::HEADS => Some(LocalKind::Heads),
         accounts::TAB_MENU => Some(LocalKind::TabMenu),
         _ => {
             accounts::account_of(label)?;
@@ -62,7 +66,8 @@ pub(crate) fn local_kind(label: &str) -> Option<LocalKind> {
 fn owner_ok(label: &str, window_label: &str) -> bool {
     match local_kind(label) {
         Some(LocalKind::Titlebar | LocalKind::TabMenu) => window_label == "main",
-        Some(LocalKind::Settings) => true,
+        // Settings, the flyout and the chat heads are windows of their own.
+        Some(LocalKind::Settings | LocalKind::Flyout | LocalKind::Heads) => true,
         None => false,
     }
 }
@@ -144,7 +149,7 @@ pub fn resize(window: &Window) -> tauri::Result<()> {
                 webview.set_position(LogicalPosition::new(0.0, header))?;
                 webview.set_size(LogicalSize::new(width, body_height))?;
             }
-            Some(LocalKind::TabMenu) | None => {}
+            Some(LocalKind::TabMenu | LocalKind::Flyout | LocalKind::Heads) | None => {}
         }
     }
     Ok(())

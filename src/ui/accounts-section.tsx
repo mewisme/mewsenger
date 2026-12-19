@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -19,6 +20,8 @@ export interface AccountInfo {
   display_name?: string;
   /** Their picture as a data URL, once signed in. */
   picture?: string;
+  /** No toasts, tab alerts or chat heads for this account. */
+  muted?: boolean;
 }
 
 export interface AccountsConfig {
@@ -99,6 +102,13 @@ export function AccountsSection() {
                     {account.id === config.active
                       ? <Badge variant="secondary">{t("accounts.showing")}</Badge>
                       : isOpen && <Badge variant="outline">{t("accounts.open")}</Badge>}
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {t("accounts.mute")}
+                      <Switch checked={account.muted === true}
+                        aria-label={t("accounts.muteLabel", { name: label })}
+                        onCheckedChange={(muted) =>
+                          run("set_account_muted", { id: account.id, muted }, t("accounts.muteFailed"))} />
+                    </span>
                     <Button type="button" variant="secondary" size="sm"
                       aria-label={t("accounts.openLabel", { name: label })}
                       disabled={account.id === config.active}

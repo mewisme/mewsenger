@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{State, Webview};
+use tauri::{Manager, Webview};
 
 use crate::{notifications::Registry, updater::UpdateState};
 
@@ -20,16 +20,18 @@ pub struct Diagnostics {
 }
 
 #[tauri::command]
-pub fn get_diagnostics(
-    app: tauri::AppHandle,
-    webview: Webview,
-    notifications: State<'_, Mutex<Registry>>,
-    update: State<'_, Mutex<UpdateState>>,
-) -> Result<Diagnostics, String> {
+pub fn get_diagnostics(app: tauri::AppHandle, webview: Webview) -> Result<Diagnostics, String> {
     use crate::shell::LocalKind;
     if !crate::shell::local_webview(&webview, &[LocalKind::Settings]) {
         return Err("local view required".into());
     }
+    collect(&app)
+}
+
+/// The report itself, for the settings view and for the MCP server.
+pub fn collect(app: &tauri::AppHandle) -> Result<Diagnostics, String> {
+    let notifications = app.state::<Mutex<Registry>>();
+    let update = app.state::<Mutex<UpdateState>>();
     let (session, unread_known) = notifications
         .lock()
         .map(|registry| {

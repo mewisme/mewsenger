@@ -6,6 +6,8 @@ import { TitleBar } from "@/ui/title-bar";
 import { parseTabMenu, parseTabs, resolveLocalView } from "@/ui/local-view";
 import { Settings } from "@/ui/settings";
 import { TabMenu } from "@/ui/tab-menu";
+import { Flyout } from "@/ui/flyout";
+import { Heads } from "@/ui/heads";
 
 export function DesktopApp() {
   const [version, setVersion] = useState("");
@@ -24,6 +26,9 @@ export function DesktopApp() {
       .catch(() => { if (active) setVersion(""); });
     return () => { active = false; };
   }, [settingsView]);
+
+  if (localView === "flyout") return <Flyout />;
+  if (localView === "heads") return <Heads />;
 
   if (localView === "tabmenu") return <TabMenu view={parseTabMenu(search)} />;
 

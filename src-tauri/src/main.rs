@@ -2,5 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    if let Some(code) = mewsenger_lib::mcp_stdio_requested() {
+        std::process::exit(code);
+    }
     mewsenger_lib::run()
 }

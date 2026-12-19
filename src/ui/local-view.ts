@@ -1,13 +1,13 @@
-export type LocalView = "titlebar" | "settings" | "tabmenu";
+export type LocalView = "titlebar" | "settings" | "tabmenu" | "flyout" | "heads";
 
 export function resolveLocalView(search: string, fallbackLabel: string | null): LocalView {
   const params = new URLSearchParams(search);
   const selected = params.get("view");
-  if (selected === "titlebar" || selected === "settings" || selected === "tabmenu") {
+  if (selected === "titlebar" || selected === "settings" || selected === "tabmenu" || selected === "flyout" || selected === "heads") {
     return selected;
   }
   if (params.get("preview") === "titlebar") return "titlebar";
-  if (fallbackLabel === "settings" || fallbackLabel === "tabmenu") return fallbackLabel;
+  if (fallbackLabel === "settings" || fallbackLabel === "tabmenu" || fallbackLabel === "flyout" || fallbackLabel === "heads") return fallbackLabel;
   return "titlebar";
 }
 

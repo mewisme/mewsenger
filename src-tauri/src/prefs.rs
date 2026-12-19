@@ -104,6 +104,69 @@ fn day_of_month(days: u64) -> u64 {
     day_of_year - (153 * month_index + 2) / 5 + 1
 }
 
+/// Global key that shows or hides the main window.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Hotkey {
+    #[default]
+    Off,
+    CtrlShiftM,
+    CtrlAltM,
+    CtrlShiftSpace,
+}
+
+impl Hotkey {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "ctrl_shift_m" => Some(Self::CtrlShiftM),
+            "ctrl_alt_m" => Some(Self::CtrlAltM),
+            "ctrl_shift_space" => Some(Self::CtrlShiftSpace),
+            _ => None,
+        }
+    }
+
+    /// The key combination, as the shortcut plugin parses it; none when off.
+    pub fn accelerator(self) -> Option<&'static str> {
+        match self {
+            Self::Off => None,
+            Self::CtrlShiftM => Some("Ctrl+Shift+M"),
+            Self::CtrlAltM => Some("Ctrl+Alt+M"),
+            Self::CtrlShiftSpace => Some("Ctrl+Shift+Space"),
+        }
+    }
+}
+
+/// Size of the floating chat heads.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum HeadsSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl HeadsSize {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "small" => Some(Self::Small),
+            "medium" => Some(Self::Medium),
+            "large" => Some(Self::Large),
+            _ => None,
+        }
+    }
+
+    /// Diameter of one bubble, in logical pixels.
+    pub fn pixels(self) -> u32 {
+        match self {
+            Self::Small => 48,
+            Self::Medium => 56,
+            Self::Large => 64,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy)]
 #[serde(default)]
 pub struct Prefs {
@@ -117,6 +180,9 @@ pub struct Prefs {
     pub redact_mode: bool,
     /// Underline misspelled words in message fields.
     pub spell_check: bool,
+    /// While the window is not in front of you, Messenger does not mark
+    /// messages as seen.
+    pub stay_unseen: bool,
     /// Reload a Messenger page that is stuck or woke from sleep.
     pub auto_recover: bool,
     /// Load the newest messages of the top chats before they are opened.
@@ -127,6 +193,14 @@ pub struct Prefs {
     pub trim_idle_memory: bool,
     /// Closing the main window hides it to the tray instead of quitting.
     pub close_to_tray: bool,
+    /// A click on the tray icon opens the list of unread chats.
+    pub flyout_on_tray_click: bool,
+    /// Floating bubbles for unread chats while the app is not in front.
+    pub chat_heads: bool,
+    pub heads_size: HeadsSize,
+    pub hotkey: Hotkey,
+    /// Where the chat heads were left (physical pixels); not a setting.
+    pub heads_pos: Option<(i32, i32)>,
     /// Look for an update when the app starts.
     pub check_on_start: bool,
     /// Download and install an update as soon as one is found.
@@ -134,6 +208,18 @@ pub struct Prefs {
     pub update_schedule: UpdateSchedule,
     /// Unix seconds of the last automatic check; not a setting.
     pub last_update_check: Option<u64>,
+    /// An agent may read app state through the local MCP server.
+    pub mcp_read: bool,
+    /// An agent may also read chat names and messages (experimental).
+    pub mcp_read_messages: bool,
+    /// An agent may open chats, switch tabs and change settings.
+    pub mcp_act: bool,
+    /// An agent may send messages as the user.
+    pub mcp_send: bool,
+    /// An agent may remove accounts, log out and install updates.
+    pub mcp_destructive: bool,
+    /// Show a notice every time an agent sends a message.
+    pub mcp_send_notice: bool,
 }
 
 impl Default for Prefs {
@@ -145,15 +231,27 @@ impl Default for Prefs {
             hide_avatars: false,
             redact_mode: false,
             spell_check: true,
+            stay_unseen: true,
             auto_recover: true,
             read_ahead: false,
             double_click_reply: false,
             trim_idle_memory: true,
             close_to_tray: false,
+            flyout_on_tray_click: true,
+            chat_heads: false,
+            heads_size: HeadsSize::Medium,
+            hotkey: Hotkey::Off,
+            heads_pos: None,
             check_on_start: true,
             auto_install: false,
             update_schedule: UpdateSchedule::Daily,
             last_update_check: None,
+            mcp_read: false,
+            mcp_read_messages: false,
+            mcp_act: false,
+            mcp_send: false,
+            mcp_destructive: false,
+            mcp_send_notice: true,
         }
     }
 }
@@ -168,6 +266,7 @@ impl Prefs {
             "hideAvatars": self.hide_avatars,
             "redactMode": self.redact_mode,
             "spellCheck": self.spell_check,
+            "stayUnseen": self.stay_unseen,
             "autoRecover": self.auto_recover,
             "readAhead": self.read_ahead,
             "doubleClickReply": self.double_click_reply,
@@ -234,13 +333,22 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "hide_avatars" => prefs.hide_avatars = value,
         "redact_mode" => prefs.redact_mode = value,
         "spell_check" => prefs.spell_check = value,
+        "stay_unseen" => prefs.stay_unseen = value,
         "auto_recover" => prefs.auto_recover = value,
         "read_ahead" => prefs.read_ahead = value,
         "double_click_reply" => prefs.double_click_reply = value,
         "trim_idle_memory" => prefs.trim_idle_memory = value,
         "close_to_tray" => prefs.close_to_tray = value,
+        "flyout_on_tray_click" => prefs.flyout_on_tray_click = value,
+        "chat_heads" => prefs.chat_heads = value,
         "check_on_start" => prefs.check_on_start = value,
         "auto_install" => prefs.auto_install = value,
+        "mcp_read" => prefs.mcp_read = value,
+        "mcp_read_messages" => prefs.mcp_read_messages = value,
+        "mcp_act" => prefs.mcp_act = value,
+        "mcp_send" => prefs.mcp_send = value,
+        "mcp_destructive" => prefs.mcp_destructive = value,
+        "mcp_send_notice" => prefs.mcp_send_notice = value,
         _ => return Err("unknown preference".into()),
     }
     Ok(prefs)
@@ -261,7 +369,64 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
     if key == "trim_idle_memory" {
         crate::shell::sync_tabs(app, || {});
     }
+    if key == "chat_heads" {
+        crate::inbox::sync_heads(app);
+    }
+    if key.starts_with("mcp_") {
+        crate::mcp::sync(app);
+    }
     Ok(next)
+}
+
+/// Sets a preference that is one of a few named values: "hotkey" or "heads_size".
+pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, String> {
+    let state = app.state::<Mutex<Prefs>>();
+    let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
+    let mut next = *guard;
+    match key {
+        "hotkey" => next.hotkey = Hotkey::parse(value).ok_or("unknown shortcut")?,
+        "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
+        _ => return Err("unknown preference".into()),
+    }
+    // A key another program holds is refused before anything is saved.
+    if key == "hotkey" {
+        crate::hotkey::apply(app, next.hotkey)?;
+    }
+    save(app, &next).map_err(|error| {
+        eprintln!("could not save preferences: {error}");
+        "could not save preferences".to_string()
+    })?;
+    *guard = next;
+    drop(guard);
+    let _ = app.emit_to("settings", "prefs-changed", next);
+    if key == "heads_size" {
+        crate::inbox::changed(app);
+    }
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn set_choice_preference(
+    app: AppHandle,
+    webview: tauri::Webview,
+    key: String,
+    value: String,
+) -> Result<Prefs, String> {
+    if !trusted_settings_view(&webview) {
+        return Err("settings view required".into());
+    }
+    set_choice(&app, &key, &value)
+}
+
+/// Remembers where the chat heads were left.
+pub fn set_heads_pos(app: &AppHandle, place: (i32, i32)) -> Result<(), String> {
+    let state = app.state::<Mutex<Prefs>>();
+    let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
+    let mut next = *guard;
+    next.heads_pos = Some(place);
+    save(app, &next).map_err(|error| error.to_string())?;
+    *guard = next;
+    Ok(())
 }
 
 /// Applies the saved colour scheme to every window and view.
@@ -508,9 +673,31 @@ mod tests {
         assert_eq!(value["spellCheck"], false);
         assert_eq!(value["autoRecover"], true);
         assert_eq!(value["readAhead"], false);
-        assert_eq!(value.as_object().unwrap().len(), 8);
+        assert_eq!(value["stayUnseen"], true);
+        assert_eq!(value.as_object().unwrap().len(), 9);
         assert_eq!(value["theme"], "system");
         assert!(page_script(&prefs).starts_with("window.__MEW_PREFS = {"));
+    }
+
+    #[test]
+    fn named_choices_parse_and_reject_unknown_values() {
+        assert_eq!(Hotkey::parse("ctrl_shift_m"), Some(Hotkey::CtrlShiftM));
+        assert_eq!(Hotkey::parse("Ctrl+M"), None);
+        assert_eq!(Hotkey::Off.accelerator(), None);
+        for hotkey in [Hotkey::CtrlShiftM, Hotkey::CtrlAltM, Hotkey::CtrlShiftSpace] {
+            assert!(hotkey.accelerator().is_some_and(|key| key.contains('+')));
+        }
+        assert_eq!(HeadsSize::parse("large").map(HeadsSize::pixels), Some(64));
+        assert_eq!(HeadsSize::parse("huge"), None);
+        assert!(HeadsSize::Small.pixels() < HeadsSize::Medium.pixels());
+    }
+
+    #[test]
+    fn older_preference_files_get_the_new_defaults() {
+        let prefs = from_json("{\"close_to_tray\":true}");
+        assert!(prefs.stay_unseen);
+        assert_eq!(prefs.hotkey, Hotkey::Off);
+        assert_eq!(prefs.heads_size, HeadsSize::Medium);
     }
 
     #[test]

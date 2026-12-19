@@ -115,10 +115,14 @@ export function createPage({
       clock.now = end;
       await new Promise((resolve) => setImmediate(resolve));
     },
-    addThread(id, label) {
+    // `texts` are the leaf texts of the row, as its title and last message.
+    addThread(id, label, { texts = [] } = {}) {
       const row = {
         getAttribute: (name) => (name === 'aria-label' ? label : null),
-        querySelectorAll: () => [],
+        querySelector: () => null,
+        querySelectorAll: (selector) => (selector === 'span,div'
+          ? texts.map((text) => ({ children: [], textContent: text }))
+          : []),
         textContent: '',
       };
       rows.push({ row, anchor: { href: `https://www.messenger.com/t/${id}`, getAttribute: () => '', closest: () => row } });

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-choice-preference"
+description = "Enables the set_choice_preference command without any pre-configured scope."
+commands.allow = ["set_choice_preference"]
+
+[[permission]]
+identifier = "deny-set-choice-preference"
+description = "Denies the set_choice_preference command without any pre-configured scope."
+commands.deny = ["set_choice_preference"]

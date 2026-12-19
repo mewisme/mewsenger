@@ -251,7 +251,7 @@ test("the language choice is stored and switches the labels at once", async () =
 
 test("every settings control has an accessible name", async () => {
   render(<Settings version="0.1.14" />);
-  await waitFor(() => expect(screen.getAllByRole("switch").length).toBe(7));
+  await waitFor(() => expect(screen.getAllByRole("switch").length).toBe(9));
   for (const control of [...screen.getAllByRole("switch"), ...screen.getAllByRole("button")]) {
     expect((control.getAttribute("aria-label") ?? control.textContent ?? "").trim()).not.toBe("");
   }

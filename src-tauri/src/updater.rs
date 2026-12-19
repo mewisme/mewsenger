@@ -138,7 +138,7 @@ pub async fn install_update(
 }
 
 /// Looks for an update and records what it found.
-async fn check(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
+pub(crate) async fn check(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
     if !configured(app) {
         return UpdateState::Unconfigured;
     }
@@ -156,7 +156,7 @@ async fn check(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
 }
 
 /// Downloads and installs the newest update, then restarts into it.
-async fn install(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
+pub(crate) async fn install(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
     if !configured(app) {
         return UpdateState::Unconfigured;
     }
