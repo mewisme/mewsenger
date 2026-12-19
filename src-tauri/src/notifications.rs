@@ -342,8 +342,13 @@ pub fn test_notification(app: AppHandle, webview: Webview) -> Result<(), String>
     if !crate::shell::local_webview(&webview, &[LocalKind::Settings]) {
         return Err("local view required".into());
     }
+    send_test(&app)
+}
+
+/// A notification that only says the notifications work.
+pub fn send_test(app: &AppHandle) -> Result<(), String> {
     deliver(
-        &app,
+        app,
         crate::accounts::FIRST,
         0,
         "test".into(),
@@ -693,11 +698,21 @@ pub fn notification_event(
             remove_thread_toasts(&app, &account, &thread_id);
             crate::inbox::remove_thread(&app, &account, &thread_id);
         }
-        MessageEvent::ActiveChat { thread, title, picture, group } => {
+        MessageEvent::ActiveChat {
+            thread,
+            title,
+            picture,
+            group,
+        } => {
             crate::inbox::set_last(
                 &app,
                 &account,
-                crate::inbox::LastChat { thread, title, picture, group },
+                crate::inbox::LastChat {
+                    thread,
+                    title,
+                    picture,
+                    group,
+                },
             )?;
         }
         MessageEvent::Inbox { items, recent } => {
@@ -729,7 +744,12 @@ pub fn notification_event(
                 }
             }
         }
-        MessageEvent::McpResult { id, ok, data, reason } => {
+        MessageEvent::McpResult {
+            id,
+            ok,
+            data,
+            reason,
+        } => {
             if let Some(reason) = &reason {
                 safe_string(reason, 40).ok_or("invalid request reason")?;
             }
@@ -743,6 +763,7 @@ pub fn notification_event(
     let total = registry.total_unread();
     drop(registry);
     if unread_change {
+        crate::mcp::publish(crate::mcp::Event::Unread);
         badge(&app, total);
         crate::desktop::set_tray_tooltip(&app, total);
     }

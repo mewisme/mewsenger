@@ -9,8 +9,11 @@ use std::{
 use rmcp::model::{Tool, ToolAnnotations};
 use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_autostart::ManagerExt;
 
-use crate::{accounts, desktop, diagnostics, inbox, notifications, prefs, prefs::Prefs, shell, updater};
+use crate::{
+    accounts, desktop, diagnostics, inbox, notifications, prefs, prefs::Prefs, shell, updater,
+};
 
 /// More sends than this in a minute are refused, whatever the agent says: a
 /// message that tricks an agent into sending must not turn into a flood.
@@ -72,7 +75,98 @@ const THREAD: Prop = (
     "string",
     "Conversation id (see list_chats or list_unread).",
 );
+const MESSAGE: Prop = ("message", "string", "Message id (see read_messages).");
 const LIMIT: Prop = ("limit", "integer", "Most items to return.");
+
+/// Files an agent may send: only from the user's own document folders, only
+/// kinds that are a picture, a document, sound or video, and not large.
+const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const FILE_TYPES: &[(&str, &str)] = &[
+    ("png", "image/png"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("gif", "image/gif"),
+    ("webp", "image/webp"),
+    ("bmp", "image/bmp"),
+    ("pdf", "application/pdf"),
+    ("txt", "text/plain"),
+    ("md", "text/markdown"),
+    ("csv", "text/csv"),
+    ("mp3", "audio/mpeg"),
+    ("wav", "audio/wav"),
+    ("mp4", "video/mp4"),
+    ("webm", "video/webm"),
+    (
+        "docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    (
+        "xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+    (
+        "pptx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ),
+];
+
+fn mime_of(path: &std::path::Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    FILE_TYPES
+        .iter()
+        .find(|(known, _)| *known == extension)
+        .map(|(_, mime)| *mime)
+}
+
+/// True when `path` (already resolved) lies inside one of `roots`.
+fn within(path: &std::path::Path, roots: &[std::path::PathBuf]) -> bool {
+    roots
+        .iter()
+        .filter_map(|root| root.canonicalize().ok())
+        .any(|root| path.starts_with(root))
+}
+
+/// Reads a file the agent named, or says why it may not.
+fn attachment(app: &AppHandle, path: &str) -> Result<(String, &'static str, String), String> {
+    use base64::Engine;
+    let resolved = std::path::Path::new(path)
+        .canonicalize()
+        .map_err(|_| "that file does not exist")?;
+    let resolver = app.path();
+    let roots: Vec<_> = [
+        resolver.download_dir(),
+        resolver.picture_dir(),
+        resolver.document_dir(),
+        resolver.desktop_dir(),
+        resolver.video_dir(),
+        resolver.audio_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !within(&resolved, &roots) {
+        return Err(
+            "only files in Downloads, Pictures, Documents, Desktop, Videos and Music can be sent"
+                .into(),
+        );
+    }
+    let mime = mime_of(&resolved).ok_or("that kind of file cannot be sent")?;
+    let meta = std::fs::metadata(&resolved).map_err(|_| "that file cannot be read")?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FILE_BYTES {
+        return Err("the file is empty or larger than 8 MB".into());
+    }
+    let bytes = std::fs::read(&resolved).map_err(|_| "that file cannot be read")?;
+    let name = resolved
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("that file has no usable name")?
+        .to_string();
+    Ok((
+        name,
+        mime,
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+    ))
+}
 
 const TOOLS: &[Def] = &[
     Def { name: "get_status", tier: Tier::Read, description: "App version, which permissions are on, unread count, the account on screen.", props: &[], required: &[] },
@@ -94,15 +188,35 @@ const TOOLS: &[Def] = &[
     Def { name: "set_update_schedule", tier: Tier::Act, description: "Sets how often updates are looked for.", props: &[("value", "string", "off, hourly, every_6_hours, every_12_hours, daily, weekly, monthly, even_days or odd_days.")], required: &["value"] },
     Def { name: "set_choice", tier: Tier::Act, description: "Sets a preference that has a few named values: hotkey (off, ctrl_shift_m, ctrl_alt_m or ctrl_shift_space) or heads_size (small, medium or large).", props: &[("key", "string", "hotkey or heads_size."), ("value", "string", "One of the values listed for that key.")], required: &["key", "value"] },
     Def { name: "set_account_muted", tier: Tier::Act, description: "Mutes or unmutes an account: no toasts, tab alerts or chat heads for it; its unread count stays.", props: &[ACCOUNT, ("muted", "boolean", "True to mute, false to unmute.")], required: &["account", "muted"] },
+    Def { name: "get_autostart", tier: Tier::Read, description: "Whether Mewsenger starts when Windows starts.", props: &[], required: &[] },
+    Def { name: "get_last_download", tier: Tier::Read, description: "The name of the newest downloaded file that is still on disk, if any.", props: &[], required: &[] },
+    Def { name: "set_autostart", tier: Tier::Act, description: "Starts Mewsenger (minimized) when Windows starts, or stops doing so.", props: &[("enabled", "boolean", "True to start with Windows.")], required: &["enabled"] },
+    Def { name: "show_window", tier: Tier::Act, description: "Brings the main window to the front.", props: &[], required: &[] },
+    Def { name: "hide_window", tier: Tier::Act, description: "Hides the main window to the tray, or minimizes it when there is no tray.", props: &[], required: &[] },
+    Def { name: "send_test_notification", tier: Tier::Act, description: "Shows a test desktop notification.", props: &[], required: &[] },
+    Def { name: "reveal_last_download", tier: Tier::Act, description: "Shows the newest download in Explorer.", props: &[], required: &[] },
+    Def { name: "dismiss_chat_head", tier: Tier::Act, description: "Closes a chat head (the floating bubble of an unread chat) until a newer message arrives.", props: &[ACCOUNT, THREAD], required: &["thread"] },
+    Def { name: "set_heads_ring", tier: Tier::Act, description: "Sets the look of the ring around chat heads. Missing fields keep their default.", props: &[("ring", "object", "{ enabled: bool, width: 0-8 px, angle: 0-359, count: 1-3, colors: [[r,g,b], ...] }")], required: &["ring"] },
     Def { name: "check_update", tier: Tier::Act, description: "Looks for an update now.", props: &[], required: &[] },
     Def { name: "search", tier: Tier::Act, description: "Types into Messenger's search box.", props: &[ACCOUNT, ("query", "string", "Text to search for.")], required: &["query"] },
     Def { name: "new_chat", tier: Tier::Act, description: "Starts Messenger's new message screen.", props: &[ACCOUNT], required: &[] },
     Def { name: "next_chat", tier: Tier::Act, description: "Shows the next chat in the list.", props: &[ACCOUNT], required: &[] },
     Def { name: "prev_chat", tier: Tier::Act, description: "Shows the previous chat in the list.", props: &[ACCOUNT], required: &[] },
     Def { name: "show_settings", tier: Tier::Act, description: "Opens Mewsenger's settings.", props: &[], required: &[] },
+    Def { name: "mark_chat_read", tier: Tier::Act, description: "Marks a chat as read in Messenger's chat list.", props: &[ACCOUNT, THREAD], required: &["thread"] },
+    Def { name: "mark_chat_unread", tier: Tier::Act, description: "Marks a chat as unread.", props: &[ACCOUNT, THREAD], required: &["thread"] },
+    Def { name: "mute_chat", tier: Tier::Act, description: "Mutes a chat until it is unmuted, or unmutes it.", props: &[ACCOUNT, THREAD, ("muted", "boolean", "True to mute (default), false to unmute.")], required: &["thread"] },
+    Def { name: "archive_chat", tier: Tier::Act, description: "Archives a chat. It comes back when a new message arrives, or from Messenger's archive.", props: &[ACCOUNT, THREAD], required: &["thread"] },
+    Def { name: "zoom_image", tier: Tier::Act, description: "Zooms the photo that is open in Messenger's viewer.", props: &[ACCOUNT, ("mode", "string", "in, out or reset.")], required: &["mode"] },
+    Def { name: "reply_to_message", tier: Tier::Send, description: "Replies to one message (its id is in read_messages) as the user. The user is told on screen.", props: &[ACCOUNT, THREAD, MESSAGE, ("text", "string", "The reply, up to 2000 characters.")], required: &["thread", "message", "text"] },
+    Def { name: "react_to_message", tier: Tier::Send, description: "Reacts to one message as the user.", props: &[ACCOUNT, THREAD, MESSAGE, ("emoji", "string", "One of 👍 ❤️ 😆 😮 😢 😠.")], required: &["thread", "message", "emoji"] },
+    Def { name: "send_file", tier: Tier::Send, description: "Sends a file from the user's Downloads, Pictures, Documents, Desktop, Videos or Music folder (at most 8 MB; documents, pictures, audio and video types only) as the user. The user is told on screen.", props: &[ACCOUNT, THREAD, ("path", "string", "Full path of the file."), ("caption", "string", "Optional text sent with it, up to 2000 characters.")], required: &["thread", "path"] },
     Def { name: "send_message", tier: Tier::Send, description: "Sends a message as the user, by typing it into the chat like the user would. The user is told on screen.", props: &[ACCOUNT, THREAD, ("text", "string", "The message, up to 2000 characters.")], required: &["thread", "text"] },
     Def { name: "remove_account", tier: Tier::Destructive, description: "Removes an account and deletes its login and profile data. Cannot be undone.", props: &[("account", "string", "Account id.")], required: &["account"] },
     Def { name: "logout", tier: Tier::Destructive, description: "Logs the account out of Messenger.", props: &[ACCOUNT], required: &[] },
+    Def { name: "unsend_message", tier: Tier::Destructive, description: "Takes one of the user's messages back for everyone. Cannot be undone.", props: &[ACCOUNT, THREAD, MESSAGE], required: &["thread", "message"] },
+    Def { name: "delete_chat", tier: Tier::Destructive, description: "Deletes a chat from the user's list, with its history. Cannot be undone.", props: &[ACCOUNT, THREAD], required: &["thread"] },
+    Def { name: "quit_app", tier: Tier::Destructive, description: "Quits Mewsenger. The MCP server stops with it and cannot be restarted by an agent.", props: &[], required: &[] },
     Def { name: "install_update", tier: Tier::Destructive, description: "Downloads and installs the newest update, then restarts the app.", props: &[], required: &[] },
 ];
 
@@ -316,6 +430,48 @@ fn update_state(app: &AppHandle) -> Result<Value, String> {
     json_of(&*state)
 }
 
+/// The state an agent can read without calling a tool, by address. They are
+/// the read tier's tools as documents, so an agent can subscribe and be told
+/// when one changes (see mcp.rs).
+pub const RESOURCES: &[(&str, &str, &str)] = &[
+    (
+        "mewsenger://status",
+        "status",
+        "App version, permissions that are on, unread count, the account on screen.",
+    ),
+    (
+        "mewsenger://accounts",
+        "accounts",
+        "The accounts, which have a tab and which one is shown.",
+    ),
+    (
+        "mewsenger://unread",
+        "unread",
+        "Unread chats across accounts, newest first.",
+    ),
+    (
+        "mewsenger://preferences",
+        "preferences",
+        "The app's preferences.",
+    ),
+];
+
+/// The document behind a resource address. Needs the read permission, like
+/// the matching tools.
+pub fn read_resource(app: &AppHandle, uri: &str) -> Result<Value, String> {
+    let prefs = prefs::current(app);
+    if !Tier::Read.enabled(&prefs) {
+        return Err("the read permission is off in Mewsenger Settings".into());
+    }
+    match uri {
+        "mewsenger://status" => status(app, &prefs),
+        "mewsenger://accounts" => Ok(list_accounts(app, &prefs)),
+        "mewsenger://unread" => Ok(list_unread(app, &prefs)),
+        "mewsenger://preferences" => json_of(&prefs),
+        _ => Err("unknown resource".into()),
+    }
+}
+
 /// Runs a tool. The tier is checked here, on every call, against the
 /// preferences as they are now.
 pub async fn call(app: &AppHandle, name: &str, args: Map<String, Value>) -> Result<Value, String> {
@@ -337,6 +493,14 @@ pub async fn call(app: &AppHandle, name: &str, args: Map<String, Value>) -> Resu
         "get_preferences" => json_of(&prefs),
         "get_diagnostics" => json_of(&diagnostics::collect(app)?),
         "get_update_state" => update_state(app),
+        "get_autostart" => {
+            let enabled = app
+                .autolaunch()
+                .is_enabled()
+                .map_err(|error| error.to_string())?;
+            Ok(json!({ "enabled": enabled }))
+        }
+        "get_last_download" => Ok(json!({ "file_name": crate::downloads::last_file_name(app) })),
 
         "list_chats" => {
             content_guard(&prefs)?;
@@ -418,7 +582,11 @@ pub async fn call(app: &AppHandle, name: &str, args: Map<String, Value>) -> Resu
                 .ok_or("value is required (true or false)")?;
             json_of(&prefs::set(app, key, value)?)
         }
-        "set_choice" => json_of(&prefs::set_choice(app, text(&args, "key")?, text(&args, "value")?)?),
+        "set_choice" => json_of(&prefs::set_choice(
+            app,
+            text(&args, "key")?,
+            text(&args, "value")?,
+        )?),
         "set_account_muted" => {
             let muted = args
                 .get("muted")
@@ -435,21 +603,104 @@ pub async fn call(app: &AppHandle, name: &str, args: Map<String, Value>) -> Resu
         "search" => {
             let account = account(app, &args)?;
             let query = text(&args, "query")?;
-            crate::mcp::page_call(app, &account, "search", page_args(&[("query", json!(query))]))
-                .await
+            crate::mcp::page_call(
+                app,
+                &account,
+                "search",
+                page_args(&[("query", json!(query))]),
+            )
+            .await
         }
         "new_chat" | "next_chat" | "prev_chat" => {
             let account = account(app, &args)?;
             let action = name.replace('_', "-");
-            crate::mcp::page_call(app, &account, "action", page_args(&[("name", json!(action))]))
-                .await
+            crate::mcp::page_call(
+                app,
+                &account,
+                "action",
+                page_args(&[("name", json!(action))]),
+            )
+            .await
         }
         "show_settings" => {
             shell::open_settings(app);
             Ok(json!({ "opened": true }))
         }
+        "set_autostart" => {
+            let enabled = args
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .ok_or("enabled is required (true or false)")?;
+            let launch = app.autolaunch();
+            if enabled {
+                launch.enable()
+            } else {
+                launch.disable()
+            }
+            .map_err(|error| error.to_string())?;
+            Ok(json!({ "enabled": enabled }))
+        }
+        "show_window" => {
+            desktop::show_main(app);
+            Ok(json!({ "shown": true }))
+        }
+        "hide_window" => {
+            desktop::hide_main(app);
+            Ok(json!({ "hidden": true }))
+        }
+        "send_test_notification" => {
+            notifications::send_test(app)?;
+            Ok(json!({ "sent": true }))
+        }
+        "reveal_last_download" => {
+            crate::downloads::reveal_last(app)?;
+            Ok(json!({ "shown": true }))
+        }
+        "dismiss_chat_head" => {
+            let account = account(app, &args)?;
+            inbox::dismiss(app, &account, &thread(&args)?);
+            Ok(json!({ "dismissed": true }))
+        }
+        "set_heads_ring" => {
+            let ring = serde_json::from_value(args.get("ring").cloned().ok_or("ring is required")?)
+                .map_err(|_| "ring is not valid")?;
+            json_of(&prefs::set_ring(app, ring)?)
+        }
 
+        "mark_chat_read" | "mark_chat_unread" | "archive_chat" | "delete_chat" | "mute_chat" => {
+            let account = account(app, &args)?;
+            let thread = thread(&args)?;
+            let action = match name {
+                "mark_chat_read" => "mark_read",
+                "mark_chat_unread" => "mark_unread",
+                "archive_chat" => "archive",
+                "delete_chat" => "delete_chat",
+                _ => "mute",
+            };
+            let mut page = page_args(&[("thread", json!(thread)), ("name", json!(action))]);
+            if let Some(value) = args.get("muted").and_then(Value::as_bool) {
+                page.insert("muted".into(), value.into());
+            }
+            shown_call(app, &account, "chat_action", page).await
+        }
+        "zoom_image" => {
+            let account = account(app, &args)?;
+            let mode = text(&args, "mode")?;
+            shown_call(app, &account, "zoom", page_args(&[("mode", json!(mode))])).await
+        }
+        "unsend_message" => {
+            let account = account(app, &args)?;
+            let page = page_args(&[
+                ("thread", json!(thread(&args)?)),
+                ("message", json!(message(&args)?)),
+                ("name", json!("unsend")),
+            ]);
+            shown_call(app, &account, "message_action", page).await
+        }
         "send_message" => send_message(app, &prefs, &args).await,
+        "reply_to_message" | "react_to_message" | "send_file" => {
+            send_other(app, &prefs, name, &args).await
+        }
 
         "remove_account" => {
             let account = account(app, &args)?;
@@ -458,15 +709,120 @@ pub async fn call(app: &AppHandle, name: &str, args: Map<String, Value>) -> Resu
         }
         "logout" => {
             let account = account(app, &args)?;
-            crate::mcp::page_call(app, &account, "action", page_args(&[("name", json!("logout"))]))
-                .await
+            crate::mcp::page_call(
+                app,
+                &account,
+                "action",
+                page_args(&[("name", json!("logout"))]),
+            )
+            .await
         }
         "install_update" => {
             let state = app.state::<Mutex<updater::UpdateState>>();
             json_of(&updater::install(app, &state).await)
         }
+        "quit_app" => {
+            // After the answer has gone out.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(400));
+                app.exit(0);
+            });
+            Ok(json!({ "quitting": true }))
+        }
         _ => Err("unknown tool".into()),
     }
+}
+
+fn message(args: &Map<String, Value>) -> Result<String, String> {
+    let id = text(args, "message")?;
+    if id.is_empty() || id.len() > 160 || id.chars().any(char::is_control) {
+        return Err("message is not a valid id".into());
+    }
+    Ok(id.to_string())
+}
+
+/// A page action that works on what is on screen, so the account's tab and the
+/// window are brought up first (a hidden page has no layout to press buttons in).
+async fn shown_call(
+    app: &AppHandle,
+    account: &str,
+    op: &str,
+    args: Map<String, Value>,
+) -> Result<Value, String> {
+    accounts::activate(app, account)?;
+    // Typing into the page only works while its window has the focus.
+    desktop::show_main(app);
+    crate::mcp::page_call(app, account, op, args).await
+}
+
+/// Everything that says something or shares something in a chat besides
+/// send_message: it counts against the same limit and shows the same notice.
+async fn send_other(
+    app: &AppHandle,
+    prefs: &Prefs,
+    name: &str,
+    args: &Map<String, Value>,
+) -> Result<Value, String> {
+    let account = account(app, args)?;
+    let thread = thread(args)?;
+    let (op, page) = match name {
+        "reply_to_message" => {
+            let reply = notifications::validate_reply(text(args, "text")?)
+                .ok_or("the message is empty, too long or has control characters")?;
+            (
+                "message_action",
+                page_args(&[
+                    ("name", json!("reply")),
+                    ("thread", json!(thread)),
+                    ("message", json!(message(args)?)),
+                    ("text", json!(reply)),
+                    ("nonce", json!(format!("mcp-{}", next_nonce(app)?))),
+                ]),
+            )
+        }
+        "react_to_message" => (
+            "message_action",
+            page_args(&[
+                ("name", json!("react")),
+                ("thread", json!(thread)),
+                ("message", json!(message(args)?)),
+                ("emoji", json!(text(args, "emoji")?)),
+            ]),
+        ),
+        _ => {
+            let (file_name, mime, data) = attachment(app, text(args, "path")?)?;
+            let caption = match args.get("caption").and_then(Value::as_str) {
+                Some(caption) if !caption.is_empty() => Some(
+                    notifications::validate_reply(caption)
+                        .ok_or("the caption is too long or has control characters")?,
+                ),
+                _ => None,
+            };
+            (
+                "send_file",
+                page_args(&[
+                    ("thread", json!(thread)),
+                    ("name", json!(file_name)),
+                    ("mime", json!(mime)),
+                    ("data", json!(data)),
+                    ("caption", json!(caption)),
+                ]),
+            )
+        }
+    };
+    allow_send(app)?;
+    let done = shown_call(app, &account, op, page).await?;
+    if prefs.mcp_send_notice {
+        notifications::notice(app, "An agent sent something from Mewsenger.");
+    }
+    Ok(done)
+}
+
+fn next_nonce(app: &AppHandle) -> Result<u64, String> {
+    let state = app.state::<Mutex<crate::mcp::Mcp>>();
+    let mut mcp = state.lock().map_err(|_| "MCP state unavailable")?;
+    Ok(mcp.next_request_id())
 }
 
 async fn send_message(
@@ -479,6 +835,8 @@ async fn send_message(
     let message = notifications::validate_reply(text(args, "text")?)
         .ok_or("the message is empty, too long or has control characters")?;
     allow_send(app)?;
+    accounts::activate(app, &account)?;
+    desktop::show_main(app);
     let nonce = {
         let state = app.state::<Mutex<crate::mcp::Mcp>>();
         let mut mcp = state.lock().map_err(|_| "MCP state unavailable")?;
@@ -512,7 +870,45 @@ mod tests {
     }
 
     fn names(prefs: &Prefs) -> Vec<String> {
-        listed(prefs).into_iter().map(|tool| tool.name.to_string()).collect()
+        listed(prefs)
+            .into_iter()
+            .map(|tool| tool.name.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn only_listed_kinds_of_file_have_a_type() {
+        use std::path::Path;
+        assert_eq!(mime_of(Path::new("C:/a/b/photo.JPG")), Some("image/jpeg"));
+        assert_eq!(mime_of(Path::new("notes.txt")), Some("text/plain"));
+        assert_eq!(mime_of(Path::new("setup.exe")), None);
+        assert_eq!(mime_of(Path::new("id_rsa")), None);
+        assert_eq!(mime_of(Path::new("archive.zip")), None);
+    }
+
+    #[test]
+    fn a_file_must_lie_inside_an_allowed_folder() {
+        let base = std::env::temp_dir().join(format!("mew-mcp-{}", std::process::id()));
+        let allowed = base.join("Documents");
+        let other = base.join("secrets");
+        std::fs::create_dir_all(&allowed).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        let inside = allowed.join("a.txt");
+        let outside = other.join("b.txt");
+        std::fs::write(&inside, "x").unwrap();
+        std::fs::write(&outside, "x").unwrap();
+        let roots = vec![allowed.clone()];
+        assert!(within(&inside.canonicalize().unwrap(), &roots));
+        assert!(!within(&outside.canonicalize().unwrap(), &roots));
+        // A path that climbs out resolves to where it really is.
+        let sneaky = allowed.join("..").join("secrets").join("b.txt");
+        assert!(!within(&sneaky.canonicalize().unwrap(), &roots));
+        // A folder that does not exist grants nothing.
+        assert!(!within(
+            &inside.canonicalize().unwrap(),
+            &[base.join("missing")]
+        ));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -529,15 +925,35 @@ mod tests {
         assert!(!read.contains(&"remove_account".to_string()));
 
         let send = names(&with(|p| p.mcp_send = true));
-        assert_eq!(send, vec!["send_message".to_string()]);
+        assert_eq!(
+            send,
+            vec![
+                "reply_to_message",
+                "react_to_message",
+                "send_file",
+                "send_message"
+            ]
+        );
 
         let destructive = names(&with(|p| p.mcp_destructive = true));
-        assert_eq!(destructive, vec!["remove_account", "logout", "install_update"]);
+        assert_eq!(
+            destructive,
+            vec![
+                "remove_account",
+                "logout",
+                "unsend_message",
+                "delete_chat",
+                "quit_app",
+                "install_update"
+            ]
+        );
     }
 
     #[test]
     fn reading_messages_needs_both_read_switches() {
-        assert!(!names(&with(|p| p.mcp_read_messages = true)).contains(&"read_messages".to_string()));
+        assert!(
+            !names(&with(|p| p.mcp_read_messages = true)).contains(&"read_messages".to_string())
+        );
         let both = names(&with(|p| {
             p.mcp_read = true;
             p.mcp_read_messages = true;
@@ -553,7 +969,11 @@ mod tests {
             let schema = schema(def);
             assert_eq!(schema["type"], "object");
             for required in def.required {
-                assert!(def.props.iter().any(|(name, _, _)| name == required), "{} lacks {required}", def.name);
+                assert!(
+                    def.props.iter().any(|(name, _, _)| name == required),
+                    "{} lacks {required}",
+                    def.name
+                );
             }
         }
     }

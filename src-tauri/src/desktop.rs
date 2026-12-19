@@ -84,6 +84,12 @@ pub(crate) fn toggle_main(app: &AppHandle) {
         show_main(app);
         return;
     }
+    hide_main(app);
+}
+
+/// Hides the main window to the tray, or minimizes it when there is no tray
+/// (a hidden window could not come back then).
+pub(crate) fn hide_main(app: &AppHandle) {
     if let Some(window) = app.get_window(MAIN) {
         if TRAY_AVAILABLE.load(Ordering::Relaxed) {
             let _ = window.hide();

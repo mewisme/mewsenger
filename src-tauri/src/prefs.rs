@@ -403,6 +403,7 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::mcp::publish(crate::mcp::Event::Preferences);
     push_to_pages(app, &next);
     if key == "trim_idle_memory" {
         crate::shell::sync_tabs(app, || {});
@@ -437,6 +438,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::mcp::publish(crate::mcp::Event::Preferences);
     if key == "heads_size" {
         crate::inbox::changed(app);
     }
@@ -459,6 +461,7 @@ pub fn set_ring(app: &AppHandle, ring: Ring) -> Result<Prefs, String> {
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::mcp::publish(crate::mcp::Event::Preferences);
     crate::inbox::changed(app);
     Ok(next)
 }
@@ -550,6 +553,7 @@ pub fn set_theme(app: &AppHandle, value: &str) -> Result<Prefs, String> {
     drop(guard);
     apply_theme(app, theme);
     let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::mcp::publish(crate::mcp::Event::Preferences);
     push_to_pages(app, &next);
     Ok(next)
 }
@@ -568,6 +572,7 @@ pub fn set_schedule(app: &AppHandle, value: &str) -> Result<Prefs, String> {
     *guard = next;
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
+    crate::mcp::publish(crate::mcp::Event::Preferences);
     Ok(next)
 }
 
@@ -765,10 +770,26 @@ mod tests {
     #[test]
     fn a_ring_outside_the_drawable_range_is_refused() {
         assert!(Ring::default().valid());
-        assert!(!Ring { width: 9, ..Ring::default() }.valid());
-        assert!(!Ring { angle: 360, ..Ring::default() }.valid());
-        assert!(!Ring { count: 0, ..Ring::default() }.valid());
-        assert!(!Ring { count: 4, ..Ring::default() }.valid());
+        assert!(!Ring {
+            width: 9,
+            ..Ring::default()
+        }
+        .valid());
+        assert!(!Ring {
+            angle: 360,
+            ..Ring::default()
+        }
+        .valid());
+        assert!(!Ring {
+            count: 0,
+            ..Ring::default()
+        }
+        .valid());
+        assert!(!Ring {
+            count: 4,
+            ..Ring::default()
+        }
+        .valid());
     }
 
     #[test]

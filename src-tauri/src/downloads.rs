@@ -1,7 +1,3 @@
-use std::{
-    path::{Path, PathBuf},
-    sync::Mutex,
-};
 
 use serde::Serialize;
 use tauri::{webview::DownloadEvent, AppHandle, Manager, Runtime, Webview};
@@ -82,22 +78,11 @@ pub fn handler<R: Runtime>(
     }
 }
 
-#[tauri::command]
-pub fn reveal_last_download(
-    webview: Webview,
-    state: tauri::State<'_, Mutex<DownloadState>>,
-) -> Result<(), String> {
-    if !crate::shell::local_webview(&webview, &[crate::shell::LocalKind::Titlebar]) {
-        return Err("title bar required".into());
-    }
-    let path = state
         .lock()
         .map_err(|_| "download state unavailable")?
         .last_path
         .clone()
         .filter(|path| path.exists())
-        .ok_or("no downloaded file")?;
-    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|_| "could not show the file".into())
 }
 
 #[cfg(test)]

@@ -497,6 +497,7 @@ pub fn set_display_name(
 
 /// Tells the settings view and the tab strip that the configuration changed.
 pub(crate) fn announce(app: &AppHandle, config: &Config) {
+    crate::mcp::publish(crate::mcp::Event::Accounts);
     let _ = app.emit_filter("accounts-changed", config, |target| {
         matches!(target, tauri::EventTarget::Webview { label }
             if label == "settings" || label.starts_with("titlebar-"))

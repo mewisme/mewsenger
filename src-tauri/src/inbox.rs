@@ -143,7 +143,11 @@ pub fn clean(items: Vec<Item>) -> Result<Vec<Item>, String> {
         if !plain(&item.title, 140) || !plain(&item.snippet, 300) {
             return Err("invalid conversation text".into());
         }
-        if item.picture.as_deref().is_some_and(|url| !last_picture_ok(url)) {
+        if item
+            .picture
+            .as_deref()
+            .is_some_and(|url| !last_picture_ok(url))
+        {
             item.picture = None;
         }
         cleaned.push(item);
@@ -255,7 +259,12 @@ fn entries(app: &AppHandle, source: Source) -> View {
             }
         }
     }
-    all.sort_by(|a, b| b.item.at.cmp(&a.item.at).then_with(|| a.item.thread.cmp(&b.item.thread)));
+    all.sort_by(|a, b| {
+        b.item
+            .at
+            .cmp(&a.item.at)
+            .then_with(|| a.item.thread.cmp(&b.item.thread))
+    });
     let mut names: HashMap<String, String> = HashMap::new();
     for entry in &mut all {
         entry.account_name = names
@@ -263,14 +272,20 @@ fn entries(app: &AppHandle, source: Source) -> View {
             .or_insert_with(|| account_label(app, &entry.account))
             .clone();
     }
-    let more = if heads { all.len().saturating_sub(MAX_HEADS) } else { 0 };
+    let more = if heads {
+        all.len().saturating_sub(MAX_HEADS)
+    } else {
+        0
+    };
     if heads {
         all.truncate(MAX_HEADS);
     }
     if let Some(entry) = last.as_mut() {
         entry.account_name = account_label(app, &entry.account);
         // It has its own bubble; no second one for the same chat.
-        all.retain(|other| !(other.account == entry.account && other.item.thread == entry.item.thread));
+        all.retain(|other| {
+            !(other.account == entry.account && other.item.thread == entry.item.thread)
+        });
     }
     view(all, more, last)
 }
@@ -280,7 +295,11 @@ fn check_last(mut last: LastChat) -> Result<LastChat, String> {
     if !notifications::routable_thread(&last.thread) || !plain(&last.title, 140) {
         return Err("invalid conversation".into());
     }
-    if last.picture.as_deref().is_some_and(|url| !last_picture_ok(url)) {
+    if last
+        .picture
+        .as_deref()
+        .is_some_and(|url| !last_picture_ok(url))
+    {
         last.picture = None;
     }
     Ok(last)
@@ -470,7 +489,7 @@ pub fn remove_thread(app: &AppHandle, account: &str, thread: &str) {
     changed(app);
 }
 
-fn dismiss(app: &AppHandle, account: &str, thread: &str) {
+pub fn dismiss(app: &AppHandle, account: &str, thread: &str) {
     if let Some(state) = app.try_state::<Mutex<Inbox>>() {
         if let Ok(mut inbox) = state.lock() {
             let at = inbox
@@ -498,6 +517,7 @@ fn dismiss_all(app: &AppHandle) {
 
 /// Shows, resizes or hides the heads to match the lists.
 pub fn changed(app: &AppHandle) {
+    crate::mcp::publish(crate::mcp::Event::Unread);
     sync_heads(app);
 }
 
@@ -539,20 +559,24 @@ fn local_window(
     if let Some(window) = app.get_webview_window(label) {
         return Ok(window);
     }
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?view={view}").into()))
-        .title("Mewsenger")
-        .focused(false)
-        .focusable(false)
-        .transparent(true)
-        .shadow(false)
-        .inner_size(size.0, size.1)
-        .decorations(false)
-        .resizable(false)
-        .skip_taskbar(true)
-        .always_on_top(true)
-        .visible(false)
-        .on_navigation(shell::local_asset_url)
-        .build()
+    WebviewWindowBuilder::new(
+        app,
+        label,
+        WebviewUrl::App(format!("index.html?view={view}").into()),
+    )
+    .title("Mewsenger")
+    .focused(false)
+    .focusable(false)
+    .transparent(true)
+    .shadow(false)
+    .inner_size(size.0, size.1)
+    .decorations(false)
+    .resizable(false)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .visible(false)
+    .on_navigation(shell::local_asset_url)
+    .build()
 }
 
 /// Whether the chat heads should be on screen now: the main window is not in
@@ -650,7 +674,11 @@ pub fn dock(pos: (i32, i32), size: (i32, i32), area: (i32, i32, i32, i32)) -> (i
 
 /// The screen area (without the taskbar) the window mostly lies on; the
 /// primary screen when it lies on none.
-fn work_area_of(app: &AppHandle, pos: (i32, i32), size: (i32, i32)) -> Option<(i32, i32, i32, i32)> {
+fn work_area_of(
+    app: &AppHandle,
+    pos: (i32, i32),
+    size: (i32, i32),
+) -> Option<(i32, i32, i32, i32)> {
     let centre = (f64::from(pos.0 + size.0 / 2), f64::from(pos.1 + size.1 / 2));
     let monitor = app
         .monitor_from_point(centre.0, centre.1)
@@ -844,7 +872,14 @@ mod tests {
         let mut redact = Prefs::default();
         redact.redact_mode = true;
         let hidden = apply_privacy(item("1"), &redact);
-        assert_eq!((hidden.title.as_str(), hidden.snippet.as_str(), hidden.picture), ("•••", "", None));
+        assert_eq!(
+            (
+                hidden.title.as_str(),
+                hidden.snippet.as_str(),
+                hidden.picture
+            ),
+            ("•••", "", None)
+        );
     }
 
     #[test]
@@ -857,7 +892,11 @@ mod tests {
         assert!(heads_width(64.0) > heads_width(48.0));
         let view = View {
             entries: vec![
-                Entry { account: "a1".into(), account_name: String::new(), item: item("1") };
+                Entry {
+                    account: "a1".into(),
+                    account_name: String::new(),
+                    item: item("1")
+                };
                 MAX_HEADS
             ],
             more: 4,
@@ -895,7 +934,10 @@ mod tests {
         let cleaned = clean(vec![drawn, svg, huge]).unwrap();
         assert!(cleaned[0].picture.is_some());
         assert_eq!(cleaned[1].picture, None);
-        assert_eq!(cleaned[2].picture, None, "a picture beyond the size limit is dropped");
+        assert_eq!(
+            cleaned[2].picture, None,
+            "a picture beyond the size limit is dropped"
+        );
     }
 
     #[test]
@@ -912,7 +954,10 @@ mod tests {
             picture: Some("data:image/jpeg;base64,/9j/4AAQSkZJRg==".into()),
             ..chat.clone()
         };
-        assert!(check_last(drawn).unwrap().picture.is_some(), "the page's small JPEG is kept");
+        assert!(
+            check_last(drawn).unwrap().picture.is_some(),
+            "the page's small JPEG is kept"
+        );
         let script = LastChat {
             picture: Some("data:image/svg+xml;base64,PHN2Zz4=".into()),
             ..chat.clone()
@@ -923,8 +968,16 @@ mod tests {
             ..chat.clone()
         };
         assert_eq!(check_last(quote).unwrap().picture, None);
-        assert!(check_last(LastChat { thread: "../x".into(), ..chat.clone() }).is_err());
-        assert!(check_last(LastChat { title: "a\u{7}".into(), ..chat }).is_err());
+        assert!(check_last(LastChat {
+            thread: "../x".into(),
+            ..chat.clone()
+        })
+        .is_err());
+        assert!(check_last(LastChat {
+            title: "a\u{7}".into(),
+            ..chat
+        })
+        .is_err());
         let stored: HashMap<String, LastChat> = HashMap::from([("a1".to_string(), checked)]);
         let back: HashMap<String, LastChat> =
             serde_json::from_str(&serde_json::to_string(&stored).unwrap()).unwrap();
@@ -945,7 +998,10 @@ mod tests {
         // A second screen to the right with its own offset.
         let second = (1920, 100, 1280, 720);
         assert_eq!(dock((2100, 50), size, second), (1920, 100));
-        assert_eq!(dock((3000, 700), size, second), (1920 + 1280 - 68, 720 + 100 - 200));
+        assert_eq!(
+            dock((3000, 700), size, second),
+            (1920 + 1280 - 68, 720 + 100 - 200)
+        );
         // A window taller than the area is held at the top rather than leaving it upward.
         assert_eq!(dock((0, 50), (68, 900), (0, 0, 1920, 600)), (0, 0));
     }

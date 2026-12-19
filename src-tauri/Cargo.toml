@@ -36,6 +36,7 @@ rmcp = { version = "3.16.0", features = ["server", "transport-streamable-http-se
 axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1"] }
 tokio = { version = "1.54.2", features = ["time", "sync", "net"] }
 getrandom = "0.3"
+base64 = "0.23"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-positioner = "2.4.0"
