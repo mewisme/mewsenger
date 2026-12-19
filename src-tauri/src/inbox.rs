@@ -292,6 +292,8 @@ fn entries(app: &AppHandle, source: Source) -> View {
     }
     if let Some(entry) = last.as_mut() {
         entry.account_name = account_label(app, &entry.account);
+        // It has its own bubble; no second one for the same chat.
+        all.retain(|other| !(other.account == entry.account && other.item.thread == entry.item.thread));
     }
     view(all, more, last)
 }
@@ -301,14 +303,24 @@ fn check_last(mut last: LastChat) -> Result<LastChat, String> {
     if !notifications::routable_thread(&last.thread) || !plain(&last.title, 140) {
         return Err("invalid conversation".into());
     }
-    if last
-        .picture
-        .as_deref()
-        .is_some_and(|url| !url.starts_with("https://") || !plain(url, 500))
-    {
+    if last.picture.as_deref().is_some_and(|url| !last_picture_ok(url)) {
         last.picture = None;
     }
     Ok(last)
+}
+
+/// A picture of a chat: an https address, or the small JPEG the page drew
+/// from it (the views cannot always load the address, and a saved one would
+/// expire before the next run).
+fn last_picture_ok(url: &str) -> bool {
+    if let Some(data) = url.strip_prefix("data:image/jpeg;base64,") {
+        return plain(url, 40_000)
+            && !data.is_empty()
+            && data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b));
+    }
+    url.starts_with("https://") && plain(url, 500)
 }
 
 fn last_path(app: &AppHandle) -> Option<std::path::PathBuf> {

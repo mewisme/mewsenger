@@ -132,6 +132,7 @@ export function Heads() {
   const multiAccount = new Set(entries.map((entry) => entry.account)).size > 1;
   return (
     <main className="flex h-screen flex-col items-center gap-2.5 overflow-hidden py-2.5 select-none">
+      {launcher && <Launcher size={size} ring={ring} last={last} />}
       {entries.map((entry) => (
         <Head key={`${entry.account}/${entry.thread}`} entry={entry} multiAccount={multiAccount} size={size} ring={ring} />
       ))}
@@ -143,7 +144,6 @@ export function Heads() {
           +{more}
         </button>
       )}
-      {launcher && <Launcher size={size} ring={ring} last={last} />}
     </main>
   );
 }
