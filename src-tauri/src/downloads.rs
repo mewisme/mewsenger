@@ -1,3 +1,7 @@
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 use serde::Serialize;
 use tauri::{webview::DownloadEvent, AppHandle, Manager, Runtime, Webview};
@@ -78,11 +82,37 @@ pub fn handler<R: Runtime>(
     }
 }
 
+fn last_existing(state: &Mutex<DownloadState>) -> Result<PathBuf, String> {
+    state
         .lock()
         .map_err(|_| "download state unavailable")?
         .last_path
         .clone()
         .filter(|path| path.exists())
+        .ok_or_else(|| "no downloaded file".to_string())
+}
+
+/// The name (never the path) of the newest download that is still on disk.
+pub fn last_file_name(app: &AppHandle) -> Option<String> {
+    let state = app.try_state::<Mutex<DownloadState>>()?;
+    last_existing(&state).ok().map(|path| file_name(&path))
+}
+
+/// Shows the newest download in Explorer.
+pub fn reveal_last(app: &AppHandle) -> Result<(), String> {
+    let state = app
+        .try_state::<Mutex<DownloadState>>()
+        .ok_or("download state unavailable")?;
+    tauri_plugin_opener::reveal_item_in_dir(last_existing(&state)?)
+        .map_err(|_| "could not show the file".into())
+}
+
+#[tauri::command]
+pub fn reveal_last_download(webview: Webview, app: AppHandle) -> Result<(), String> {
+    if !crate::shell::local_webview(&webview, &[crate::shell::LocalKind::Titlebar]) {
+        return Err("title bar required".into());
+    }
+    reveal_last(&app)
 }
 
 #[cfg(test)]
