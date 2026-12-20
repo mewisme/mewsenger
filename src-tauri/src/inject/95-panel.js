@@ -17,47 +17,21 @@ const PANEL_CSS = `
   }
 `;
 let panelStyled = false;
-// Messenger's narrow layout has a back arrow that shows the chat list while
-// the address stays on the chat (measured), and the panel has no room for the
-// list. The arrow, the first button at the left of the conversation's header,
-// is hidden and its clicks are swallowed.
-const PANEL_BACK = { right: 80, bottom: 90 };
-const panelBackButton = () => {
-  const main = document.querySelector('[role="main"]');
-  if (!main) return null;
-  for (const y of [30, 45, 60]) {
-    for (const x of [24, 40, 56, 72]) {
-      const el = document.elementFromPoint(x, y)?.closest('[role="button"], button, a');
-      if (el && main.contains(el)) return el;
-    }
-  }
-  return null;
-};
-// The arrow once found; hidden elements are not hit-tested, so it is kept.
-let backEl = null;
-const findBack = () => {
-  if (!backEl?.isConnected) backEl = panelBackButton();
-  return backEl;
-};
-const inBackArea = (event) => event.clientX < PANEL_BACK.right && event.clientY < PANEL_BACK.bottom &&
-  findBack()?.contains(event.target) === true;
+// Messenger's narrow layout has a back arrow to the chat list, which the
+// panel has no room for: the panel stays on its chat.
+let panelChat = null;
 let panelGuard = null;
-const swallowBack = (event) => {
-  if (document.documentElement.hasAttribute(PANEL_MARK) && inBackArea(event)) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
+const keepPanelChat = () => {
+  if (!panelChat) return;
+  const wanted = new URL(panelChat).pathname;
+  if (location.pathname !== wanted && typeof window.__mewOpenThread === 'function') {
+    window.__mewOpenThread(panelChat);
   }
 };
-for (const type of ['click', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) {
-  window.addEventListener(type, swallowBack, true);
-}
-const hideBack = () => {
-  const el = findBack();
-  if (el) el.style.visibility = 'hidden';
-};
-window.__mewSetPanel = (on) => {
+window.__mewSetPanel = (on, chatUrl) => {
+  panelChat = on === true && typeof chatUrl === 'string' ? chatUrl : null;
   clearInterval(panelGuard);
-  panelGuard = on === true ? setInterval(hideBack, 500) : null;
+  panelGuard = panelChat ? setInterval(keepPanelChat, 150) : null;
   try {
     withRoot((root) => {
       if (!panelStyled) {
