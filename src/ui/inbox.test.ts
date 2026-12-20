@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { translate } from "@/i18n";
-import { accountHue, chatTitle, initials, ringBackground, timeAgo, type InboxEntry } from "./inbox";
+import { accountHue, badgeLabel, chatTitle, initials, ringBackground, timeAgo, type InboxEntry } from "./inbox";
 
 const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate("en", key, values);
 
@@ -37,4 +37,9 @@ test("a ring is a solid colour, or colours blended along the chosen angle, or no
   expect(ringBackground({ ...ring, count: 2, angle: 270 })).toBe("linear-gradient(270deg, rgb(255 0 0), rgb(0 255 0))");
   expect(ringBackground({ ...ring, enabled: false })).toBeNull();
   expect(ringBackground({ ...ring, width: 0 })).toBeNull();
+});
+
+test("the count on a head stops at 9+", () => {
+  expect(badgeLabel(9)).toBe("9");
+  expect(badgeLabel(10)).toBe("9+");
 });

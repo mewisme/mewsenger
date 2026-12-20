@@ -17,6 +17,18 @@ export interface InboxEntry {
   group: boolean;
   /** Whether the chat is unread; the "recent" list holds read chats too. */
   unread: boolean;
+  /** Messages from others after the read mark; null when the page could not count. */
+  unread_count: number | null;
+  /** For a group, who wrote the newest unread message. */
+  sender: { name: string; picture: string | null } | null;
+}
+
+type Rgb = [number, number, number];
+
+/** The colours of a count: the Windows accent, and the digits on it. */
+export interface BadgeColors {
+  background: Rgb;
+  text: Rgb;
 }
 
 export interface InboxView {
@@ -30,13 +42,22 @@ export interface InboxView {
   /** The chat last open in the account last shown; null draws the app icon. */
   last: InboxEntry | null;
   ring: Ring;
+  badge: BadgeColors;
 }
 
 const NO_RING: Ring = {
   enabled: false, width: 3, angle: 135, count: 2,
   colors: [[236, 72, 153], [139, 92, 246], [59, 130, 246]],
 };
-const EMPTY: InboxView = { entries: [], more: 0, size: 56, launcher: false, last: null, ring: NO_RING };
+const EMPTY: InboxView = {
+  entries: [], more: 0, size: 56, launcher: false, last: null, ring: NO_RING,
+  badge: { background: [213, 35, 49], text: [255, 255, 255] },
+};
+
+/** "1" to "9", then "9+"; the same cap as the taskbar badge. */
+export function badgeLabel(count: number): string {
+  return count >= 10 ? "9+" : String(count);
+}
 
 function isView(value: unknown): value is InboxView {
   return typeof value === "object" && value !== null && Array.isArray((value as InboxView).entries);

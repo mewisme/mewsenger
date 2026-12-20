@@ -42,6 +42,13 @@ fn yes() -> bool {
     true
 }
 
+/// Who wrote the newest unread message of a group.
+#[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
+pub struct Sender {
+    pub name: String,
+    pub picture: Option<String>,
+}
+
 /// One chat, as a page reports it.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 pub struct Item {
@@ -55,6 +62,12 @@ pub struct Item {
     /// Whether the chat is unread; the list of unread chats says so itself.
     #[serde(default = "yes")]
     pub unread: bool,
+    /// Messages from others after the read mark; None where the page cannot count.
+    #[serde(default)]
+    pub unread_count: Option<u32>,
+    /// For a group, who wrote the newest unread message.
+    #[serde(default)]
+    pub sender: Option<Sender>,
 }
 
 /// What a list holds.
@@ -114,6 +127,8 @@ pub struct View {
     /// None draws the app icon.
     pub last: Option<Entry>,
     pub ring: Ring,
+    /// The colours of the count on a head: Windows' accent and the digits on it.
+    pub badge: crate::accent::Badge,
 }
 
 fn now_ms() -> u64 {
@@ -149,6 +164,22 @@ pub fn clean(items: Vec<Item>) -> Result<Vec<Item>, String> {
         {
             item.picture = None;
         }
+        if item
+            .sender
+            .as_ref()
+            .is_some_and(|sender| sender.name.trim().is_empty() || !plain(&sender.name, 140))
+        {
+            item.sender = None;
+        }
+        if let Some(sender) = item.sender.as_mut() {
+            if sender
+                .picture
+                .as_deref()
+                .is_some_and(|url| !last_picture_ok(url))
+            {
+                sender.picture = None;
+            }
+        }
         cleaned.push(item);
     }
     Ok(cleaned)
@@ -163,9 +194,13 @@ pub fn apply_privacy(mut item: Item, prefs: &Prefs) -> Item {
     }
     if prefs.hide_avatars || prefs.redact_mode {
         item.picture = None;
+        if let Some(sender) = item.sender.as_mut() {
+            sender.picture = None;
+        }
     }
     if prefs.redact_mode {
         item.title = "•••".into();
+        item.sender = None;
     }
     item
 }
@@ -197,6 +232,7 @@ fn entries(app: &AppHandle, source: Source) -> View {
         launcher,
         last,
         ring: prefs.heads_ring,
+        badge: crate::accent::badge(),
     };
     let mut all: Vec<Entry> = Vec::new();
     let mut last: Option<Entry> = None;
@@ -222,6 +258,8 @@ fn entries(app: &AppHandle, source: Source) -> View {
                     at: 0,
                     group: chat.group,
                     unread: false,
+                    unread_count: None,
+                    sender: None,
                 })
                 .or_else(|| {
                     inbox
@@ -852,6 +890,8 @@ mod tests {
             at: 5,
             group: false,
             unread: true,
+            unread_count: None,
+            sender: None,
         }
     }
 
@@ -913,8 +953,21 @@ mod tests {
         no_avatars.hide_avatars = true;
         assert_eq!(apply_privacy(item("1"), &no_avatars).picture, None);
 
+        let mut group = item("1");
+        group.sender = Some(Sender {
+            name: "Bob".into(),
+            picture: Some("https://scontent.xx.fbcdn.net/b.jpg".into()),
+        });
+        assert_eq!(
+            apply_privacy(group.clone(), &no_avatars)
+                .sender
+                .map(|s| s.picture),
+            Some(None)
+        );
+
         let mut redact = Prefs::default();
         redact.redact_mode = true;
+        assert_eq!(apply_privacy(group, &redact).sender, None);
         let hidden = apply_privacy(item("1"), &redact);
         assert_eq!(
             (
@@ -948,9 +1001,39 @@ mod tests {
             launcher: true,
             last: None,
             ring: Ring::default(),
+            badge: crate::accent::badge_for(crate::accent::FALLBACK),
         };
         // The bubbles, the "+N" bubble and the one that brings the window back.
         assert_eq!(head_slots(&view), MAX_HEADS + 2);
+    }
+
+    #[test]
+    fn a_sender_with_a_bad_name_or_picture_is_dropped_not_the_list() {
+        let mut blank = item("1");
+        blank.sender = Some(Sender {
+            name: "  ".into(),
+            picture: None,
+        });
+        let mut control = item("2");
+        control.sender = Some(Sender {
+            name: "a\u{7}b".into(),
+            picture: None,
+        });
+        let mut bad_picture = item("3");
+        bad_picture.sender = Some(Sender {
+            name: "Bob".into(),
+            picture: Some("javascript:alert(1)".into()),
+        });
+        let cleaned = clean(vec![blank, control, bad_picture]).unwrap();
+        assert_eq!(cleaned[0].sender, None);
+        assert_eq!(cleaned[1].sender, None);
+        assert_eq!(
+            cleaned[2].sender,
+            Some(Sender {
+                name: "Bob".into(),
+                picture: None
+            })
+        );
     }
 
     #[test]

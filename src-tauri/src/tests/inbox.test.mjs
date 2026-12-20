@@ -29,6 +29,40 @@ test('unread chats are listed newest first with the name Messenger shows for the
   assert.deepEqual(list.map((item) => item.at), [3000, 2000]);
 });
 
+test('the unread count is the messages from others after the read mark', async () => {
+  const chats = [{ threadKey: 5, threadType: 'one', unread: true, snippet: 'hi', lastActivityTimestampMs: 200, lastReadWatermarkTimestampMs: 100 }];
+  const messages = [
+    { threadKey: 5, senderId: 5, timestampMs: 150 }, { threadKey: 5, senderId: 5, timestampMs: 160 },
+    { threadKey: 5, senderId: 5, timestampMs: 170 }, { threadKey: 5, senderId: 9, timestampMs: 180 },
+    { threadKey: 5, senderId: 5, timestampMs: 90 }, { threadKey: 6, senderId: 6, timestampMs: 150 },
+  ];
+  const page = await inboxPage({ chats, contacts, messages, me: '9' });
+  const [item] = inboxes(page).at(-1);
+  assert.equal(item.unread_count, 3);
+  assert.equal(item.sender, null);
+});
+
+test('a group names the sender of its newest message', async () => {
+  const chats = [{ threadKey: 70, threadType: 'group', threadName: 'Team', unread: true, snippet: 'ok', lastActivityTimestampMs: 300, lastReadWatermarkTimestampMs: 100 }];
+  const messages = [
+    { threadKey: 70, senderId: 5, timestampMs: 150 }, { threadKey: 70, senderId: 6, timestampMs: 250 },
+    { threadKey: 70, senderId: 9, timestampMs: 280 },
+  ];
+  const page = await inboxPage({ chats, contacts, messages, me: '9' });
+  const [item] = inboxes(page).at(-1);
+  assert.equal(item.unread_count, 2);
+  assert.equal(item.sender.name, 'Bob');
+});
+
+test('without messages the sender is read from the preview and the count is unknown', async () => {
+  const chats = [{ threadKey: 70, threadType: 'group', threadName: 'Team', unread: true, snippet: 'Bob: hi', lastActivityTimestampMs: 300 }];
+  const participants = [{ threadKey: 70, senderId: 6, contactId: 6 }];
+  const page = await inboxPage({ chats, contacts, participants });
+  const [item] = inboxes(page).at(-1);
+  assert.equal(item.unread_count, null);
+  assert.equal(item.sender.name, 'Bob');
+});
+
 test('muted chats are not listed, and the list is not sent again while it is unchanged', async () => {
   const chats = [
     { threadKey: 5, threadType: 'one', unread: true, muteExpireTimeMs: 0, snippet: 'a', lastActivityTimestampMs: 1 },

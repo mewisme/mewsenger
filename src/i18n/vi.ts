@@ -206,6 +206,7 @@ export const vi: Record<MessageKey, string> = {
   "general.chatHeadsHint": "Hiện một bong bóng cho mỗi chat chưa đọc khi Mewsenger không ở phía trước. Kéo để di chuyển.",
   "inbox.untitled": "Cuộc trò chuyện",
   "inbox.openChat": "Mở chat với {name}",
+  "inbox.unread": "{count} chưa đọc",
   "inbox.dismiss": "Ẩn {name}",
   "inbox.more": "Còn {count} chat chưa đọc",
   "inbox.now": "vừa xong",

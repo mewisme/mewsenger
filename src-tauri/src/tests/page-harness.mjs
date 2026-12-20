@@ -168,13 +168,14 @@ export function activateRewrite(page, view = { hasFocus: () => false }) {
 }
 
 // A stand-in for the modules of Messenger's local database and its unread test.
-export function facebookModules(page, { chats = [], contacts = [], participants = [], broken = false } = {}) {
+export function facebookModules(page, { chats = [], contacts = [], participants = [], messages = null, me = null, broken = false } = {}) {
   const id = (value) => String(Array.isArray(value) ? (BigInt(value[0]) << 32n) + BigInt(value[1]) : value);
   const query = (rows, keyOf, key) => ({ rows, keyOf, key });
   const tables = {
     threads: { rows: chats, keyOf: (row) => [row.threadKey] },
     contacts: { rows: contacts, keyOf: (row) => [row.id] },
     participants: { rows: participants, keyOf: (row) => [row.threadKey, row.senderId] },
+    ...(messages ? { messages: { rows: messages, keyOf: (row) => [row.threadKey] } } : {}),
   };
   const modules = {
     Bootloader: { loadModules: (_names, done) => done() },
@@ -185,11 +186,14 @@ export function facebookModules(page, { chats = [], contacts = [], participants 
         getKeyRange: (...key) => query(table.rows, table.keyOf, key),
       }),
       firstAsync: async (q) => q.rows.find((row) => q.keyOf(row).map(id).join() === q.key.map(id).join()),
-      toArrayAsync: async (q) => q.rows,
+      toArrayAsync: async (q) => (q.key
+        ? q.rows.filter((row) => q.keyOf(row).slice(0, q.key.length).map(id).join() === q.key.map(id).join())
+        : q.rows),
     },
     LSDatabaseSingleton: { LSDatabaseSingleton: Promise.resolve({ tables }) },
     MWPIsThreadUnread: { isThreadUnreadForViewer: (chat) => chat.unread === true },
     LSMessagingThreadTypeUtil: { isGroup: (type) => type === 'group' },
+    ...(me ? { CurrentUserInitialData: { USER_ID: me } } : {}),
   };
   return { modules, db: { tables } };
 }

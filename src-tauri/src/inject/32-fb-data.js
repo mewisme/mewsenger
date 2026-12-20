@@ -43,8 +43,8 @@ const fbData = (() => {
   };
 
   // The newest `limit` of `chats` as { thread, title, snippet, picture, at,
-  // group, unread }. A one-to-one chat is keyed by the other person's id, so
-  // that contact names and draws it.
+  // group, unread, unread_count, sender }. A one-to-one chat is keyed by the
+  // other person's id, so that contact names and draws it.
   // The person a one-to-one chat is with. Most chats are keyed by that
   // person's id; an end-to-end encrypted one has a key of its own, and the
   // other person is found among its participants.
@@ -62,6 +62,56 @@ const fbData = (() => {
   const contactPicture = (contact) => picture('getLSMediaContactProfilePictureUrl', contact)
     ?? picture('getLSMediaContactProfilePictureLargeUrl', contact);
 
+  // What an unread chat adds to its summary: how many messages from others
+  // came after the read mark (null where the database holds none to count),
+  // and, in a group, who sent the newest of them. Anything that cannot be
+  // read gives null; the summary is still good without it.
+  const NO_DETAIL = { unread_count: null, sender: null };
+  const unreadDetail = async (ReQL, db, chat, group) => {
+    const me = String(fbModules.require('CurrentUserInitialData')?.USER_ID ?? '');
+    const thread = String(int64(chat.threadKey));
+    let rows = null;
+    try {
+      if (db.tables.messages) {
+        rows = await ReQL.toArrayAsync(ReQL.fromTableAscending(db.tables.messages).getKeyRange(idKey(thread)));
+      }
+    } catch { rows = null; }
+    let count = null;
+    let newest = null;
+    if (Array.isArray(rows)) {
+      const read = int64(chat.lastReadWatermarkTimestampMs);
+      const fresh = rows.filter((m) => String(int64(m.senderId)) !== me && int64(m.timestampMs) > read);
+      count = Math.max(1, fresh.length);
+      for (const m of fresh) {
+        if (!newest || int64(m.timestampMs) > int64(newest.timestampMs)) newest = m;
+      }
+    }
+    let sender = null;
+    if (group) {
+      try {
+        if (newest) {
+          const contact = await row(ReQL, db.tables.contacts, newest.senderId).catch(() => null);
+          const member = await row(ReQL, db.tables.participants, chat.threadKey, newest.senderId).catch(() => null);
+          const name = String(member?.nickname || contact?.name || '');
+          if (name) sender = { name, picture: contact ? contactPicture(contact) : null };
+        } else if (typeof chat.snippet === 'string') {
+          // Without messages the preview itself says who wrote: "Name: text".
+          const members = await ReQL.toArrayAsync(
+            ReQL.fromTableAscending(db.tables.participants).getKeyRange(idKey(thread)));
+          for (const member of members) {
+            const contact = await row(ReQL, db.tables.contacts, member.contactId).catch(() => null);
+            const name = [member.nickname, contact?.name].find((n) => n && chat.snippet.startsWith(`${n}:`));
+            if (name) {
+              sender = { name: String(name), picture: contact ? contactPicture(contact) : null };
+              break;
+            }
+          }
+        }
+      } catch { sender = null; }
+    }
+    return { unread_count: count, sender };
+  };
+
   const summarize = async (ReQL, db, chats, limit, isUnread) => {
     await fbModules.load(['getLSMediaContactProfilePictureUrl', 'getLSMediaContactProfilePictureLargeUrl']).catch(() => {});
     const newest = chats
@@ -73,6 +123,8 @@ const fbData = (() => {
       const contact = group ? null : await contactOf(ReQL, db, chat);
       const own = typeof chat.threadPictureUrl === 'string' ? chat.threadPictureUrl : null;
       const url = own ?? (contact ? contactPicture(contact) : null);
+      const unread = isUnread(chat);
+      const detail = unread ? await unreadDetail(ReQL, db, chat, group).catch(() => NO_DETAIL) : NO_DETAIL;
       return {
         thread: String(int64(chat.threadKey)),
         title: String(chat.threadName || contact?.name || ''),
@@ -80,7 +132,8 @@ const fbData = (() => {
         picture: typeof url === 'string' ? url : null,
         at,
         group,
-        unread: isUnread(chat),
+        unread,
+        ...detail,
       };
     }));
   };

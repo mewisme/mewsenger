@@ -77,7 +77,8 @@ const withPictures = (items) => Promise.all(items.map(async (item) => {
   } else if (threadPictures.has(item.thread)) {
     picture = threadPictures.get(item.thread);
   }
-  return { ...item, picture };
+  const sender = item.sender ? { ...item.sender, picture: await inlinePicture(item.sender.picture) } : null;
+  return { ...item, picture, sender };
 }));
 
 // The newest chats, read or not; empty where the database does not answer.
@@ -114,6 +115,10 @@ const inboxItems = async (threads) => {
       at: Number.isFinite(base.at) && base.at > 0 ? Math.floor(base.at) : 0,
       group: base.group === true,
       unread: true,
+      unread_count: Number.isInteger(base.unread_count) && base.unread_count >= 0 ? base.unread_count : null,
+      sender: base.sender && typeof base.sender.name === 'string' && base.sender.name.trim()
+        ? { name: clip(base.sender.name, 140), picture: httpsUrl(base.sender.picture) }
+        : null,
     };
   });
 };

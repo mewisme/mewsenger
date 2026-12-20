@@ -205,6 +205,7 @@ export const en = {
   "inbox.untitled": "Conversation",
   "inbox.openChat": "Open chat with {name}",
   "inbox.dismiss": "Dismiss {name}",
+  "inbox.unread": "{count} unread",
   "inbox.more": "{count} more unread chats",
   "inbox.now": "now",
   "inbox.minutes": "{n} min",
