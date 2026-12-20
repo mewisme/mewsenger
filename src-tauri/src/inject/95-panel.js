@@ -15,6 +15,8 @@ const PANEL_CSS = `
   html[${PANEL_MARK}] [role="main"] > * > * > * > * > * > * > * {
     margin-left: 0 !important; margin-right: 0 !important; border-radius: 0 !important;
   }
+  /* Measured: the chat list the back arrow opens is a card 16px in from the left, rounded. */
+  html[${PANEL_MARK}] [role="navigation"] { margin-left: 0 !important; border-radius: 0 !important; }
 `;
 let panelStyled = false;
 window.__mewSetPanel = (on) => {
