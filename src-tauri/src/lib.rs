@@ -1,3 +1,4 @@
+mod accent;
 mod accounts;
 mod appid;
 mod desktop;

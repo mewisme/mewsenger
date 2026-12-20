@@ -109,6 +109,7 @@ pub fn start(app: &AppHandle) {
                     broadcast(&app);
                 }
             }
+            crate::accent::refresh(&app);
         }
     });
 }

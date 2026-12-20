@@ -453,10 +453,22 @@ fn reset_view_state(registry: &mut Registry, account: &str) {
     // A remote page must not reset notification throttling.
 }
 
-/// The badge Windows draws over the taskbar button: a red disc with the
-/// count. Windows shrinks it to about 16 px, so it is drawn at 64 px with a
-/// smooth edge and a margin, which keeps it small beside the app's icon.
-fn unread_icon(count: usize) -> tauri::image::Image<'static> {
+/// What the badge says: the count, up to nine, then "9+".
+fn badge_label(count: usize) -> String {
+    if count >= 10 {
+        "9+".to_owned()
+    } else {
+        count.to_string()
+    }
+}
+
+/// The badge Windows draws over the taskbar button: a disc in the accent
+/// colour with the count. Windows shrinks it to about 16 px, so it is drawn at
+/// 64 px with a smooth edge and a margin, which keeps it small beside the
+/// app's icon.
+fn unread_icon(count: usize, colors: crate::accent::Badge) -> tauri::image::Image<'static> {
+    let [r, g, b] = colors.background;
+    let [tr, tg, tb] = colors.text;
     const SIZE: usize = 64;
     const RADIUS: f32 = 28.0;
     let mut rgba = vec![0u8; SIZE * SIZE * 4];
@@ -467,15 +479,11 @@ fn unread_icon(count: usize) -> tauri::image::Image<'static> {
             let coverage = (RADIUS + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
             if coverage > 0.0 {
                 let i = (y * SIZE + x) * 4;
-                rgba[i..i + 4].copy_from_slice(&[213, 35, 49, (coverage * 255.0) as u8]);
+                rgba[i..i + 4].copy_from_slice(&[r, g, b, (coverage * 255.0) as u8]);
             }
         }
     }
-    let label = if count >= 100 {
-        "99+".to_owned()
-    } else {
-        count.to_string()
-    };
+    let label = badge_label(count);
     // The classic 5x7 digits: rows of five bits, high bit on the left.
     let glyph = |c: char| -> [u8; 7] {
         match c {
@@ -514,13 +522,9 @@ fn unread_icon(count: usize) -> tauri::image::Image<'static> {
             ],
         }
     };
-    // Smaller digits for more of them, so the text stays inside the disc; the
-    // strokes stay at least 2 px wide so they survive the shrink to 16 px.
-    let scale = match label.len() {
-        1 => 4,
-        2 => 4,
-        _ => 2,
-    };
+    // The label has at most two characters; the strokes are 4 px wide, so they
+    // survive the shrink to 16 px.
+    let scale = 4;
     let width = label.len() * 6 * scale - scale;
     let start_x = (SIZE - width) / 2;
     let start_y = (SIZE - 7 * scale) / 2;
@@ -535,7 +539,7 @@ fn unread_icon(count: usize) -> tauri::image::Image<'static> {
                         let x = start_x + char_index * 6 * scale + col * scale + dx;
                         let y = start_y + row * scale + dy;
                         let i = (y * SIZE + x) * 4;
-                        rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+                        rgba[i..i + 4].copy_from_slice(&[tr, tg, tb, 255]);
                     }
                 }
             }
@@ -552,6 +556,15 @@ fn parse_session(state: &str) -> Result<bool, String> {
     }
 }
 
+/// Draws the badge again, after the accent colour changed.
+pub fn refresh_badge(app: &AppHandle) {
+    let Some(registry) = app.try_state::<Mutex<Registry>>() else {
+        return;
+    };
+    let total = registry.lock().map(|r| r.total_unread()).unwrap_or(0);
+    badge(app, total);
+}
+
 fn badge(app: &AppHandle, count: usize) {
     let Some(window) = app.get_window("main") else {
         return;
@@ -561,7 +574,7 @@ fn badge(app: &AppHandle, count: usize) {
         let result = if count == 0 {
             window.set_overlay_icon(None)
         } else {
-            window.set_overlay_icon(Some(unread_icon(count)))
+            window.set_overlay_icon(Some(unread_icon(count, crate::accent::badge())))
         };
         if let Err(err) = result {
             eprintln!("could not update taskbar badge: {err}");
@@ -806,8 +819,8 @@ pub fn account_closed(app: &AppHandle, account: &str) {
 mod tests {
     #[test]
     fn the_taskbar_badge_is_a_small_disc_with_clear_edges_whatever_the_count() {
-        for count in [1, 9, 11, 99, 100] {
-            let icon = super::unread_icon(count);
+        for count in [1, 9, 10, 100] {
+            let icon = super::unread_icon(count, crate::accent::badge_for([213, 35, 49]));
             assert_eq!((icon.width(), icon.height()), (64, 64));
             let pixels = icon.rgba();
             let alpha = |x: usize, y: usize| pixels[(y * 64 + x) * 4 + 3];
@@ -828,6 +841,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_badge_counts_up_to_nine_then_shows_nine_plus() {
+        assert_eq!(super::badge_label(9), "9");
+        assert_eq!(super::badge_label(10), "9+");
+        assert_eq!(super::badge_label(250), "9+");
+    }
+
+    #[test]
+    fn the_badge_text_is_drawn_in_the_contrasting_colour() {
+        let icon = super::unread_icon(5, crate::accent::badge_for([255, 215, 0]));
+        let pixels: Vec<&[u8]> = icon.rgba().chunks(4).collect();
+        assert!(pixels.iter().any(|p| *p == [0, 0, 0, 255]));
+        assert!(!pixels.iter().any(|p| *p == [255, 255, 255, 255]));
     }
 
     use super::*;
