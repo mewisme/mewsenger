@@ -14,6 +14,8 @@ function setup({ fetchResult } = {}) {
   const fetched = [];
   const revoked = [];
   const timers = [];
+  const sent = [];
+  const appended = [];
   class Element {}
   const context = {
     URL: class extends URL {
@@ -21,6 +23,12 @@ function setup({ fetchResult } = {}) {
       static revokeObjectURL(url) { revoked.push(url); }
     },
     Element,
+    send: (event) => sent.push(event),
+    window: { addEventListener() {} },
+    navigator: { language: 'en-US' },
+    innerWidth: 1000,
+    innerHeight: 800,
+    matchMedia: () => ({ matches: false }),
     location: new URL('https://www.messenger.com/t/1'),
     setTimeout(cb, ms) { timers.push({ cb, ms }); },
     fetch: async (href, init) => {
@@ -31,8 +39,16 @@ function setup({ fetchResult } = {}) {
     },
     document: {
       addEventListener: (name, listener, capture) => handlers.set(name, (e) => listener(e, capture)),
-      body: { append() {} },
+      documentElement: { lang: 'en', classList: { contains: () => false } },
+      body: { append: (node) => appended.push(node) },
       createElement: () => ({
+        style: {},
+        children: [],
+        append(child) { this.children.push(child); },
+        addEventListener(name, fn) { this[`on${name}`] = fn; },
+        setAttribute() {},
+        contains: () => false,
+        getBoundingClientRect: () => ({ width: 100, height: 40 }),
         click() { saved.push({ href: this.href, download: this.download }); },
         remove() {},
       }),
@@ -58,7 +74,19 @@ function setup({ fetchResult } = {}) {
     return { event, link };
   }
   const settle = () => new Promise((resolve) => setImmediate(resolve));
-  return { click, settle, saved, fetched, revoked, timers, handlers };
+  function rightClick(href, { inner = null } = {}) {
+    const target = new Element();
+    const link = { href, querySelector: () => inner };
+    target.closest = (selector) => (selector === 'a[href]' ? link : null);
+    const event = {
+      target, clientX: 10, clientY: 20, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopImmediatePropagation() { this.stopped = true; },
+    };
+    handlers.get('contextmenu')(event);
+    return event;
+  }
+  return { click, rightClick, sent, appended, settle, saved, fetched, revoked, timers, handlers };
 }
 
 test('a CDN download is fetched without cookies and saved under the CDN file name', async () => {
@@ -112,4 +140,27 @@ test('the replayed click is not intercepted again and later clicks are', async (
   page.click('https://scontent.xx.fbcdn.net/v/b.mp4');
   await page.settle();
   assert.equal(page.fetched.length, 2);
+});
+
+test('a file on the CDN gets a download item that asks the app to save it', () => {
+  const page = setup();
+  const event = page.rightClick('https://scontent-xyz1-1.xx.fbcdn.net/v/t1.6/report%20q1.pdf?oh=1');
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(page.appended.length, 1);
+  const item = page.appended[0].children[0];
+  assert.equal(item.textContent, 'Download…');
+  item.onclick();
+  assert.equal(page.sent.length, 1);
+  assert.equal(page.sent[0].kind, 'save_file');
+  assert.equal(page.sent[0].url, 'https://scontent-xyz1-1.xx.fbcdn.net/v/t1.6/report%20q1.pdf?oh=1');
+  assert.equal(page.sent[0].name, 'report q1.pdf');
+});
+
+test('photo and video previews and other sites keep the usual menu', () => {
+  const page = setup();
+  const preview = page.rightClick('https://scontent-xyz1-1.xx.fbcdn.net/v/t1.6/a.jpg', { inner: {} });
+  const other = page.rightClick('https://example.com/report.pdf');
+  assert.equal(preview.defaultPrevented, false);
+  assert.equal(other.defaultPrevented, false);
+  assert.equal(page.appended.length, 0);
 });

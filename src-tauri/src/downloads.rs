@@ -107,6 +107,99 @@ pub fn reveal_last(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "could not show the file".into())
 }
 
+/// Only files on Facebook's CDN, over https, may be fetched for the page.
+fn cdn_url(text: &str) -> Option<url::Url> {
+    let url = url::Url::parse(text).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https" && host.ends_with(".fbcdn.net") && url.port().is_none()).then_some(url)
+}
+
+/// A file name the page suggested, kept to one path component Windows accepts.
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let cleaned = cleaned
+        .trim()
+        .trim_matches('.')
+        .chars()
+        .take(120)
+        .collect::<String>();
+    if cleaned.is_empty() {
+        "download".into()
+    } else {
+        cleaned
+    }
+}
+
+/// Asks where to save (the downloads folder first), then fetches the file.
+/// The CDN serves it without cookies; the progress shows as any download.
+pub fn save_cdn_file(app: &AppHandle, url: &str, name: &str) -> Result<(), String> {
+    let url = cdn_url(url).ok_or("not a file on the CDN")?;
+    let name = safe_file_name(name);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut dialog = rfd::FileDialog::new().set_file_name(name.as_str());
+        if let Ok(dir) = app.path().download_dir() {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(main) = app.get_window("main") {
+            dialog = dialog.set_parent(&main);
+        }
+        let Some(path) = dialog.save_file() else {
+            return;
+        };
+        tauri::async_runtime::spawn(async move {
+            let Some(state) = app.try_state::<Mutex<DownloadState>>() else {
+                return;
+            };
+            let begun = state
+                .lock()
+                .ok()
+                .map(|mut guard| requested(&mut guard, &path));
+            if let Some(status) = begun {
+                publish(&app, &status);
+            }
+            let ok = fetch_to(url, &path).await.is_ok();
+            if !ok {
+                let _ = std::fs::remove_file(&path);
+            }
+            let ended = state
+                .lock()
+                .ok()
+                .map(|mut guard| finished(&mut guard, Some(path), ok));
+            if let Some(status) = ended {
+                publish(&app, &status);
+            }
+        });
+    });
+    Ok(())
+}
+
+async fn fetch_to(url: url::Url, path: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?;
+    let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn reveal_last_download(webview: Webview, app: AppHandle) -> Result<(), String> {
     if !crate::shell::local_webview(&webview, &[crate::shell::LocalKind::Titlebar]) {
@@ -118,6 +211,22 @@ pub fn reveal_last_download(webview: Webview, app: AppHandle) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_https_files_on_the_cdn_may_be_fetched() {
+        assert!(cdn_url("https://scontent-x.xx.fbcdn.net/v/a.pdf?oh=1").is_some());
+        assert!(cdn_url("http://scontent-x.xx.fbcdn.net/a.pdf").is_none());
+        assert!(cdn_url("https://fbcdn.net.evil.com/a.pdf").is_none());
+        assert!(cdn_url("https://evil.com/.fbcdn.net").is_none());
+        assert!(cdn_url("https://scontent.fbcdn.net:8443/a.pdf").is_none());
+    }
+
+    #[test]
+    fn a_suggested_name_is_one_safe_component() {
+        assert_eq!(safe_file_name("..\\..\\x:y?.txt"), "_.._x_y_.txt");
+        assert_eq!(safe_file_name("  . "), "download");
+        assert_eq!(safe_file_name("a/b.pdf"), "a_b.pdf");
+    }
 
     #[test]
     fn request_reports_only_the_file_name() {

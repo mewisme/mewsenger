@@ -52,3 +52,72 @@ document.addEventListener('click', (event) => {
     }
   });
 }, true);
+
+// A file on Facebook's CDN (not a photo or video preview) gets a menu of its
+// own on right-click, with a save dialog that starts in the downloads folder:
+// the page cannot offer one, so the app fetches the file (see downloads.rs).
+const CDN_SAVE_TEXT = {
+  en: 'Download…',
+  vi: 'Tải xuống…',
+};
+let cdnSaveMenu = null;
+
+const cdnSaveClose = () => {
+  cdnSaveMenu?.remove();
+  cdnSaveMenu = null;
+};
+
+const cdnFileLink = (target) => {
+  const link = target.closest('a[href]');
+  if (!link || link.querySelector('img, video, svg image')) return null;
+  try {
+    const url = new URL(link.href, location.href);
+    return url.protocol === 'https:' && url.hostname.endsWith('.fbcdn.net') ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+const cdnSaveOpen = (url, x, y) => {
+  cdnSaveClose();
+  const lang = (document.documentElement?.lang || navigator.language || 'en').toLowerCase();
+  const item = document.createElement('button');
+  item.type = 'button';
+  item.textContent = CDN_SAVE_TEXT[lang.startsWith('vi') ? 'vi' : 'en'];
+  item.style.cssText = 'all:unset;box-sizing:border-box;display:block;padding:8px 14px;font:14px/20px system-ui,sans-serif;cursor:pointer;white-space:nowrap;color:inherit';
+  item.addEventListener('mouseenter', () => { item.style.background = 'rgba(128,128,128,.25)'; });
+  item.addEventListener('mouseleave', () => { item.style.background = ''; });
+  item.addEventListener('click', () => {
+    cdnSaveClose();
+    send({ kind: 'save_file', url: url.href, name: cdnDownloadName(url) });
+  });
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const dark = document.documentElement.classList.contains('__fb-dark-mode') ||
+    matchMedia('(prefers-color-scheme: dark)').matches;
+  menu.style.cssText = `position:fixed;z-index:2147483647;min-width:120px;padding:4px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);background:${dark ? '#2b2b2b' : '#fff'};color:${dark ? '#f1f1f1' : '#111'}`;
+  menu.append(item);
+  document.body.append(menu);
+  const box = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(0, Math.min(x, innerWidth - box.width - 4))}px`;
+  menu.style.top = `${Math.max(0, Math.min(y, innerHeight - box.height - 4))}px`;
+  cdnSaveMenu = menu;
+};
+
+document.addEventListener('contextmenu', (event) => {
+  if (!(event.target instanceof Element)) return;
+  const url = cdnFileLink(event.target);
+  if (!url) {
+    cdnSaveClose();
+    return;
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  cdnSaveOpen(url, event.clientX, event.clientY);
+}, true);
+document.addEventListener('mousedown', (event) => {
+  if (cdnSaveMenu && !cdnSaveMenu.contains(event.target)) cdnSaveClose();
+}, { capture: true, passive: true });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') cdnSaveClose(); }, { capture: true, passive: true });
+window.addEventListener('blur', cdnSaveClose, { passive: true });
+document.addEventListener('scroll', cdnSaveClose, { capture: true, passive: true });

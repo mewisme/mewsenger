@@ -387,6 +387,11 @@ pub enum MessageEvent {
     PanelView {
         list: bool,
     },
+    /// Save a file from Facebook's CDN: the app asks where, then downloads it.
+    SaveFile {
+        url: String,
+        name: String,
+    },
     /// A dialog is open in the page of the chat panel.
     PanelDialog {
         open: bool,
@@ -742,6 +747,9 @@ pub fn notification_event(
                     group,
                 },
             )?;
+        }
+        MessageEvent::SaveFile { url, name } => {
+            crate::downloads::save_cdn_file(&app, &url, &name)?;
         }
         MessageEvent::PanelDialog { open } => {
             crate::panel::dialog(&app, &account, open);
