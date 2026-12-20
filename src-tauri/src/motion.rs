@@ -55,12 +55,18 @@ pub fn next_frame() {
         // or more: it is not a frame clock there, so after one slow wait the
         // app paces by the clock instead.
         static SLOW: AtomicBool = AtomicBool::new(false);
+        static SLOW_RUN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         if !SLOW.load(Ordering::Relaxed) {
             let started = std::time::Instant::now();
             // SAFETY: no arguments; the call only waits for the compositor.
             let ok = unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush() } >= 0;
+            // Three slow waits in a row, so one hitch on a real display does not count.
             if started.elapsed() > Duration::from_millis(40) {
-                SLOW.store(true, Ordering::Relaxed);
+                if SLOW_RUN.fetch_add(1, Ordering::Relaxed) >= 2 {
+                    SLOW.store(true, Ordering::Relaxed);
+                }
+            } else {
+                SLOW_RUN.store(0, Ordering::Relaxed);
             }
             if ok {
                 return;
