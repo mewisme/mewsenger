@@ -316,7 +316,7 @@ fn last_picture_ok(url: &str) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b));
     }
-    url.starts_with("https://") && plain(url, 2048)
+    url.starts_with("https://") && plain(url, usize::MAX)
 }
 
 fn last_path(app: &AppHandle) -> Option<std::path::PathBuf> {

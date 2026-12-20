@@ -10,9 +10,7 @@ let inboxNextAt = 0;
 let inboxTimer = null;
 let inboxChecking = false;
 
-// Signed CDN addresses of pictures often run past 500 characters.
-const URL_MAX = 2048;
-const httpsUrl = (value) => (typeof value === 'string' && value.startsWith('https://') && value.length <= URL_MAX ? value : null);
+const httpsUrl = (value) => (typeof value === 'string' && value.startsWith('https://') ? value : null);
 // End-to-end encrypted chats can report their text as the raw payload
 // ("2589625062##1170232642AQ...##..."); that is not something to show.
 const cipher = (text) => /^\d{6,}##/.test(text) || /##\d{6,}$/.test(text);
