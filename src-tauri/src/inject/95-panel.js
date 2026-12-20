@@ -11,7 +11,10 @@ const PANEL_CSS = `
     min-width: 0 !important; max-width: none !important;
   }
   html[${PANEL_MARK}] [role="main"] { margin: 0 !important; border-radius: 0 !important; max-width: none !important; min-width: 0 !important; }
-  html[${PANEL_MARK}] [role="main"] > * { margin-left: 0 !important; margin-right: 0 !important; }
+  /* Measured: the card is the 7th level below main, 16px in from the left, rounded. */
+  html[${PANEL_MARK}] [role="main"] > * > * > * > * > * > * > * {
+    margin-left: 0 !important; margin-right: 0 !important; border-radius: 0 !important;
+  }
 `;
 let panelStyled = false;
 window.__mewSetPanel = (on) => {
@@ -24,6 +27,15 @@ window.__mewSetPanel = (on) => {
         root.append(style);
       }
       root.toggleAttribute(PANEL_MARK, on === true);
+      if (on === true) {
+        // A photo open in the main window would cover the whole small panel in black.
+        const viewer = document.querySelector('[role="dialog"] img');
+        if (viewer) {
+          const escape = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+          (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', escape));
+          document.dispatchEvent(new KeyboardEvent('keydown', escape));
+        }
+      }
     });
   } catch { /* The page is not ready; the next call marks it. */ }
 };
