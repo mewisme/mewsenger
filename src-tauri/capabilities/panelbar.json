@@ -1,0 +1,13 @@
+{
+  "identifier": "panelbar",
+  "description": "Chat panel bar: title, expand and close",
+  "webviews": [
+    "panelbar"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-panel-action",
+    "allow-get-motion"
+  ]
+}

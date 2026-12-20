@@ -116,11 +116,26 @@ test('the chat heads get only the inbox commands they use', () => {
   assert.deepEqual(byId('heads').webviews, ['heads']);
   assert.deepEqual(byId('heads').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
-    'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-heads-action',
+    'allow-list-inbox', 'allow-open-panel', 'allow-dismiss-head', 'allow-heads-action',
     'allow-end-peek', 'allow-get-motion',
   ]);
   for (const capability of capabilities) {
     if (capability.identifier === 'heads') continue;
-    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|heads-action|end-peek/.test(p)), capability.identifier);
+    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|open-panel|dismiss-head|heads-action|end-peek/.test(p)), capability.identifier);
+  }
+});
+
+test('the chat panel bar gets only its own two buttons, and heads alone open the panel', () => {
+  assert.deepEqual(byId('panelbar').webviews, ['panelbar']);
+  assert.deepEqual(byId('panelbar').permissions, [
+    'core:event:allow-listen', 'core:event:allow-unlisten', 'allow-panel-action', 'allow-get-motion',
+  ]);
+  for (const capability of capabilities) {
+    if (capability.identifier !== 'panelbar') {
+      assert.ok(!capability.permissions.includes('allow-panel-action'), capability.identifier);
+    }
+    if (capability.identifier !== 'heads') {
+      assert.ok(!capability.permissions.includes('allow-open-panel'), capability.identifier);
+    }
   }
 });

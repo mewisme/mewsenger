@@ -36,7 +36,7 @@ fn open_notification_thread(app: &AppHandle, notification_id: i32) -> Option<Str
 
 /// Shows `url` in `account`'s Messenger page; None when the page is not there
 /// or is not on a Messenger origin.
-fn navigate_thread(app: &AppHandle, account: &str, url: &tauri::Url) -> Option<()> {
+pub(crate) fn navigate_thread(app: &AppHandle, account: &str, url: &tauri::Url) -> Option<()> {
     let webview = app.get_webview(&accounts::remote_label(account))?;
     // A toast must not interrupt Messenger login or an external redirect.
     if !webview
@@ -107,6 +107,8 @@ fn show_window(window: &Window) {
 }
 
 pub(crate) fn show_main(app: &AppHandle) {
+    // The chat panel holds one account's page; it goes back first.
+    crate::panel::close(app);
     crate::inbox::heads_mode_off();
     if let Some(window) = app.get_window(MAIN) {
         show_window(&window);
@@ -249,6 +251,13 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             return;
         }
         (MAIN, WindowEvent::Focused(_)) => crate::inbox::sync_heads(window.app_handle()),
+        (crate::panel::PANEL, WindowEvent::Focused(false)) => {
+            let app = window.app_handle().clone();
+            if crate::prefs::current(&app).heads_panel_close_on_blur {
+                std::thread::spawn(move || crate::panel::close(&app));
+            }
+            return;
+        }
         _ => {}
     }
     if !is_account_window(window.label()) {

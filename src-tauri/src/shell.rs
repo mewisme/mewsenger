@@ -42,6 +42,7 @@ pub enum LocalKind {
     Titlebar,
     TabMenu,
     Heads,
+    PanelBar,
 }
 
 pub(crate) fn local_kind(label: &str) -> Option<LocalKind> {
@@ -49,6 +50,7 @@ pub(crate) fn local_kind(label: &str) -> Option<LocalKind> {
         SETTINGS => Some(LocalKind::Settings),
         crate::inbox::HEADS => Some(LocalKind::Heads),
         accounts::TAB_MENU => Some(LocalKind::TabMenu),
+        crate::panel::PANEL_BAR => Some(LocalKind::PanelBar),
         _ => {
             accounts::account_of(label)?;
             if label.starts_with("titlebar-") {
@@ -66,6 +68,8 @@ fn owner_ok(label: &str, window_label: &str) -> bool {
         Some(LocalKind::Titlebar | LocalKind::TabMenu) => window_label == "main",
         // Settings and the chat heads are windows of their own.
         Some(LocalKind::Settings | LocalKind::Heads) => true,
+        // The panel bar sits in the chat panel.
+        Some(LocalKind::PanelBar) => window_label == crate::panel::PANEL,
         None => false,
     }
 }
@@ -171,7 +175,7 @@ pub fn resize(window: &Window) -> tauri::Result<()> {
                 webview.set_position(LogicalPosition::new(0.0, header))?;
                 webview.set_size(LogicalSize::new(width, body_height))?;
             }
-            Some(LocalKind::TabMenu | LocalKind::Heads) | None => {}
+            Some(LocalKind::TabMenu | LocalKind::Heads | LocalKind::PanelBar) | None => {}
         }
     }
     Ok(())
@@ -251,7 +255,7 @@ fn remote_builder(app: &AppHandle, account: &str) -> WebviewBuilder<tauri::Wry> 
     }
 }
 
-fn local_builder(label: String, query: &str) -> WebviewBuilder<tauri::Wry> {
+pub(crate) fn local_builder(label: String, query: &str) -> WebviewBuilder<tauri::Wry> {
     WebviewBuilder::new(label, WebviewUrl::App(format!("index.html?{query}").into()))
         .on_navigation(local_asset_url)
 }
@@ -454,7 +458,7 @@ fn apply_memory_levels(app: &AppHandle) {
             (false, _) => state.inactive_since = None,
             _ => {}
         }
-        let wanted = if enabled {
+        let mut wanted = if enabled {
             low_memory_tabs(
                 &config.open,
                 config.shown_account(),
@@ -466,6 +470,10 @@ fn apply_memory_levels(app: &AppHandle) {
         } else {
             HashSet::new()
         };
+        // The page in the chat panel is in use whatever the main window does.
+        if let Some((account, _)) = crate::panel::open_chat() {
+            wanted.remove(&account);
+        }
         let to_low = wanted.difference(&state.low).cloned().collect::<Vec<_>>();
         let to_normal = state.low.difference(&wanted).cloned().collect::<Vec<_>>();
         state.low = wanted;

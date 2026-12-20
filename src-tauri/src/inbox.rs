@@ -214,6 +214,8 @@ pub struct View {
     pub bubble: HeadsBubble,
     /// The chat whose new message is shown beside its head.
     pub peek: Option<PeekView>,
+    /// The chat open in the panel (account, thread).
+    pub panel: Option<(String, String)>,
 }
 
 fn now_ms() -> u64 {
@@ -320,6 +322,7 @@ fn entries(app: &AppHandle, source: Source) -> View {
         badge: crate::accent::badge(),
         bubble: prefs.heads_bubble,
         peek: None,
+        panel: crate::panel::open_chat(),
     };
     let mut all: Vec<Entry> = Vec::new();
     let mut last: Option<Entry> = None;
@@ -396,6 +399,26 @@ fn entries(app: &AppHandle, source: Source) -> View {
             .or_insert_with(|| account_label(app, &entry.account))
             .clone();
     }
+    if heads {
+        // The chat in the panel keeps its head, read or not.
+        if let Some((account, thread)) = crate::panel::open_chat() {
+            if !all
+                .iter()
+                .any(|e| e.account == account && e.item.thread == thread)
+            {
+                if let Some(item) = open_item(app, &account, &thread) {
+                    all.insert(
+                        0,
+                        Entry {
+                            account_name: account_label(app, &account),
+                            account,
+                            item: apply_privacy(item, &prefs),
+                        },
+                    );
+                }
+            }
+        }
+    }
     let more = if heads {
         all.len().saturating_sub(MAX_HEADS)
     } else {
@@ -412,6 +435,41 @@ fn entries(app: &AppHandle, source: Source) -> View {
         });
     }
     view(all, more, last)
+}
+
+/// The chat as the lists know it, read or not; for the head of the chat open
+/// in the panel.
+fn open_item(app: &AppHandle, account: &str, thread: &str) -> Option<Item> {
+    let state = app.try_state::<Mutex<Inbox>>()?;
+    let inbox = state.lock().ok()?;
+    let find = |items: Option<&Vec<Item>>| items?.iter().find(|i| i.thread == thread).cloned();
+    find(inbox.items.get(account))
+        .or_else(|| find(inbox.recent.get(account)))
+        .or_else(|| {
+            let chat = inbox.last.get(account).filter(|c| c.thread == thread)?;
+            Some(Item {
+                thread: chat.thread.clone(),
+                title: chat.title.clone(),
+                snippet: String::new(),
+                picture: chat.picture.clone(),
+                at: 0,
+                group: chat.group,
+                unread: false,
+                unread_count: None,
+                sender: None,
+            })
+        })
+        .map(|mut item| {
+            item.unread = false;
+            item
+        })
+}
+
+/// The name of a chat, for the panel's bar.
+pub(crate) fn chat_title(app: &AppHandle, account: &str, thread: &str) -> Option<String> {
+    open_item(app, account, thread)
+        .map(|item| item.title)
+        .filter(|title| !title.trim().is_empty())
 }
 
 /// Checks what a page said about the chat it has open.
@@ -721,6 +779,9 @@ fn local_window(
 /// front, and either there are unread chats and the user wants heads, or the
 /// window was closed into heads.
 fn heads_wanted(app: &AppHandle, view: &View) -> bool {
+    if crate::panel::is_open() {
+        return true;
+    }
     if desktop::main_active(app) {
         heads_mode_off();
         return false;
@@ -774,6 +835,53 @@ fn set_bounds(window: &WebviewWindow, (x, y, w, h): (i32, i32, i32, i32)) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
+/// Where the column of heads is and where one head starts, in physical pixels,
+/// for placing the panel.
+pub(crate) struct HeadSpot {
+    /// The column (x, y, width, height).
+    pub column: (i32, i32, i32, i32),
+    pub head_top: i32,
+    /// The screen area (x, y, width, height) the column is on.
+    pub area: (i32, i32, i32, i32),
+}
+
+pub(crate) fn head_spot(app: &AppHandle, account: &str, thread: &str) -> Option<HeadSpot> {
+    let window = app.get_webview_window(HEADS)?;
+    let scale = window.scale_factor().ok()?;
+    let pos = window.outer_position().ok()?;
+    let view = LAST_VIEW.lock().ok()?.clone()?;
+    let size = f64::from(view.size);
+    let width = px(heads_width(size), scale);
+    let height = px(heads_height(head_slots(&view), size), scale);
+    let column = (pos.x + extent().unwrap_or(0), pos.y, width, height);
+    let index = view
+        .entries
+        .iter()
+        .position(|e| e.account == account && e.item.thread == thread)
+        .map_or(0, |i| i + usize::from(view.launcher));
+    let area = work_area_of(app, (column.0, column.1), (width, height))?;
+    Some(HeadSpot {
+        column,
+        head_top: column.1 + px(head_top(index, size), scale),
+        area,
+    })
+}
+
+/// Where the column of heads is now (physical pixels), wherever the window reaches.
+pub(crate) fn column_position(app: &AppHandle) -> Option<(i32, i32)> {
+    let pos = app.get_webview_window(HEADS)?.outer_position().ok()?;
+    Some((pos.x + extent().unwrap_or(0), pos.y))
+}
+
+/// The chat's head is opened: its bubble has done its job.
+pub(crate) fn end_peek_for(app: &AppHandle, account: &str, thread: &str) {
+    if let Some(state) = app.try_state::<Mutex<Inbox>>() {
+        if let Ok(mut inbox) = state.lock() {
+            clear_peek(&mut inbox, account, thread);
+        }
+    }
+}
+
 /// Shows, resizes or hides the chat heads to match the lists and the main window.
 pub fn sync_heads(app: &AppHandle) {
     let app = app.clone();
@@ -805,6 +913,7 @@ fn sync_heads_now(app: &AppHandle) {
     let mut view = entries(app, Source::Heads);
     if !heads_wanted(app, &view) {
         // Destroyed, not hidden: a hidden window keeps a web process alive.
+        crate::panel::close(app);
         if let Some(window) = app.get_webview_window(HEADS) {
             let _ = window.destroy();
         }
@@ -1062,6 +1171,7 @@ pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
         if HEADS_MOVES.load(Ordering::Acquire) != generation {
             return;
         }
+        crate::panel::column_moved(&app);
         let Some(window) = app.get_webview_window(HEADS) else {
             return;
         };
@@ -1078,7 +1188,7 @@ pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
     });
 }
 
-fn views(webview: &tauri::Webview, kinds: &[LocalKind]) -> Result<LocalKind, String> {
+pub(crate) fn views(webview: &tauri::Webview, kinds: &[LocalKind]) -> Result<LocalKind, String> {
     if !shell::local_webview(webview, kinds) {
         return Err("local view required".into());
     }
@@ -1109,20 +1219,6 @@ pub async fn end_peek(
         }
     }
     sync_heads_now(&app);
-    Ok(())
-}
-
-/// Shows the chat of a head.
-#[tauri::command]
-pub fn open_thread(
-    webview: tauri::Webview,
-    app: AppHandle,
-    account: String,
-    thread: String,
-) -> Result<(), String> {
-    views(&webview, &[LocalKind::Heads])?;
-    desktop::open_thread(&app, &account, &thread)?;
-    dismiss(&app, &account, &thread);
     Ok(())
 }
 
@@ -1323,6 +1419,7 @@ mod tests {
             badge: crate::accent::badge_for(crate::accent::FALLBACK),
             bubble: HeadsBubble::Auto,
             peek: None,
+            panel: None,
         };
         // The bubbles, the "+N" bubble and the one that brings the window back.
         assert_eq!(head_slots(&view), MAX_HEADS + 2);

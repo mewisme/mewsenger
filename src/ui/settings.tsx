@@ -273,6 +273,8 @@ export function Settings({ version }: { version: string }) {
                     </SelectContent>
                   </Select>
                 </SettingRow>
+                <PrefSwitch controls={controls} pref="heads_panel_close_on_blur" id="pref-heads-panel-blur" fallback={false}
+                  label={t("general.headsPanelCloseOnBlur")} hint={t("general.headsPanelCloseOnBlurHint")} />
                 <SettingRow id="pref-hotkey" label={t("general.hotkey")} hint={t("general.hotkeyHint")}>
                   <Select value={prefs?.hotkey ?? "off"} disabled={prefs === null}
                     onValueChange={(value) => controls.setChoice("hotkey", value)}>

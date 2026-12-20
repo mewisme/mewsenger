@@ -9,7 +9,7 @@
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
     "allow-list-inbox",
-    "allow-open-thread",
+    "allow-open-panel",
     "allow-dismiss-head",
     "allow-heads-action",
     "allow-end-peek",

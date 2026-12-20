@@ -1,13 +1,13 @@
-export type LocalView = "titlebar" | "settings" | "tabmenu" | "heads";
+export type LocalView = "titlebar" | "settings" | "tabmenu" | "heads" | "panelbar";
 
 export function resolveLocalView(search: string, fallbackLabel: string | null): LocalView {
   const params = new URLSearchParams(search);
   const selected = params.get("view");
-  if (selected === "titlebar" || selected === "settings" || selected === "tabmenu" || selected === "heads") {
+  if (selected === "titlebar" || selected === "settings" || selected === "tabmenu" || selected === "heads" || selected === "panelbar") {
     return selected;
   }
   if (params.get("preview") === "titlebar") return "titlebar";
-  if (fallbackLabel === "settings" || fallbackLabel === "tabmenu" || fallbackLabel === "heads") return fallbackLabel;
+  if (fallbackLabel === "settings" || fallbackLabel === "tabmenu" || fallbackLabel === "heads" || fallbackLabel === "panelbar") return fallbackLabel;
   return "titlebar";
 }
 
@@ -68,6 +68,23 @@ export function parseTabs(search: string): TabsView {
   if (open.length === 0) open.push(accounts[0].id);
   const active = params.get("active") ?? "";
   return { accounts, open, active: open.includes(active) ? active : open[0] };
+}
+
+/** The chat the panel bar names (`?account=a1&thread=123&title=Name`). */
+export interface PanelView {
+  account: string;
+  thread: string;
+  title: string;
+}
+
+export function parsePanel(search: string): PanelView {
+  const params = new URLSearchParams(search);
+  const account = params.get("account") ?? "";
+  return {
+    account: ACCOUNT_ID.test(account) ? account : "",
+    thread: params.get("thread") ?? "",
+    title: params.get("title") ?? "",
+  };
 }
 
 export interface TabMenuView {

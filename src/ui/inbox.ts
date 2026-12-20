@@ -44,6 +44,8 @@ export interface InboxView {
   ring: Ring;
   badge: BadgeColors;
   bubble: HeadsBubble;
+  /** The chat open in the panel, as [account, thread]. */
+  panel: [string, string] | null;
   /** The chat whose new message is shown beside its head; `width` 0 means no bubble. */
   peek: Peek | null;
 }
@@ -67,7 +69,7 @@ const NO_RING: Ring = {
 const EMPTY: InboxView = {
   entries: [], more: 0, size: 56, launcher: false, last: null, ring: NO_RING,
   badge: { background: [213, 35, 49], text: [255, 255, 255] },
-  bubble: "auto", peek: null,
+  bubble: "auto", peek: null, panel: null,
 };
 
 const PREVIEW_PIECE = /\p{RI}{2}|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?)*|\P{M}\p{M}*/gu;

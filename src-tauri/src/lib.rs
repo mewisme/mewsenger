@@ -13,6 +13,7 @@ mod mcp_tools;
 mod migrate;
 mod motion;
 mod notifications;
+mod panel;
 mod prefs;
 mod presence;
 mod shell;
@@ -109,7 +110,8 @@ pub fn run() {
             accounts::close_tab_menu,
             accounts::set_account_muted,
             inbox::list_inbox,
-            inbox::open_thread,
+            panel::open_panel,
+            panel::panel_action,
             motion::get_motion,
             inbox::end_peek,
             inbox::dismiss_head,

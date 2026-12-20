@@ -368,7 +368,7 @@ pub async fn translate_text(
 ) -> Result<Vec<String>, String> {
     let current = webview.url().map_err(|_| "origin unavailable")?;
     if !crate::notifications::trusted(&current, webview.label())
-        || webview.window().label() != "main"
+        || !crate::panel::hosts_pages(webview.window().label())
     {
         return Err("origin not permitted".into());
     }

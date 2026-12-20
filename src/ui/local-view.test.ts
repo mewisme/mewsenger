@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseAccounts, parseTabMenu, parseTabs, resolveLocalView } from "./local-view";
+import { parseAccounts, parsePanel, parseTabMenu, parseTabs, resolveLocalView } from "./local-view";
 
 test("routes local assets by their explicit URL rather than potentially shared runtime metadata", () => {
   expect(resolveLocalView("?view=titlebar", "settings")).toBe("titlebar");
@@ -63,3 +63,10 @@ test("the tab menu may list no accounts and defaults the next number", () => {
   });
 });
 
+
+test("the panel bar view is chosen by its address and reads the chat it names", () => {
+  expect(resolveLocalView("?view=panelbar", null)).toBe("panelbar");
+  expect(resolveLocalView("", "panelbar")).toBe("panelbar");
+  expect(parsePanel("?view=panelbar&account=a2&thread=12&title=Minh%20Anh")).toEqual({ account: "a2", thread: "12", title: "Minh Anh" });
+  expect(parsePanel("?account=../x&title=T").account).toBe("");
+});

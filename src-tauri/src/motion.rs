@@ -124,6 +124,7 @@ pub fn get_motion(webview: tauri::Webview, app: AppHandle) -> Result<MotionState
             LocalKind::Titlebar,
             LocalKind::TabMenu,
             LocalKind::Heads,
+            LocalKind::PanelBar,
         ],
     ) {
         return Err("local view required".into());

@@ -284,6 +284,8 @@ pub struct Prefs {
     pub motion: Option<Motion>,
     /// Closing the window leaves chat heads on screen instead of hiding it.
     pub close_to_heads: bool,
+    /// The chat panel closes when the user clicks elsewhere.
+    pub heads_panel_close_on_blur: bool,
     pub hotkey: Hotkey,
     /// Where the chat heads were left (physical pixels); not a setting.
     pub heads_pos: Option<(i32, i32)>,
@@ -331,6 +333,7 @@ impl Default for Prefs {
             heads_bubble: HeadsBubble::Auto,
             motion: None,
             close_to_heads: false,
+            heads_panel_close_on_blur: false,
             hotkey: Hotkey::Off,
             heads_pos: None,
             check_on_start: true,
@@ -436,6 +439,7 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "close_to_tray" => prefs.close_to_tray = value,
         "chat_heads" => prefs.chat_heads = value,
         "close_to_heads" => prefs.close_to_heads = value,
+        "heads_panel_close_on_blur" => prefs.heads_panel_close_on_blur = value,
         "check_on_start" => prefs.check_on_start = value,
         "auto_install" => prefs.auto_install = value,
         "mcp_read" => prefs.mcp_read = value,

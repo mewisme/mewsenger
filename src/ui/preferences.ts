@@ -54,6 +54,7 @@ export interface Preferences {
   /** Null follows the Windows animation setting. */
   motion: MotionChoice | null;
   close_to_heads: boolean;
+  heads_panel_close_on_blur: boolean;
   hotkey: Hotkey;
   check_on_start: boolean;
   auto_install: boolean;

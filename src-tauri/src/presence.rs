@@ -14,9 +14,10 @@ use crate::{accounts, desktop, prefs};
 
 const EVERY: Duration = Duration::from_secs(1);
 
-/// Whether `account`'s page should act as if nobody looks at it.
-pub fn away(stay_unseen: bool, main_active: bool, shown: &str, account: &str) -> bool {
-    stay_unseen && !(main_active && shown == account)
+/// Whether `account`'s page should act as if nobody looks at it: `looking_at`
+/// is the account whose page the user has in front of them, if any.
+pub fn away(stay_unseen: bool, looking_at: Option<&str>, account: &str) -> bool {
+    stay_unseen && looking_at != Some(account)
 }
 
 /// Starts the loop that keeps the pages informed. A page that is away is told
@@ -29,8 +30,9 @@ pub fn start(app: &AppHandle) {
         loop {
             std::thread::sleep(EVERY);
             let stay_unseen = prefs::current(&app).stay_unseen;
-            let active = desktop::main_active(&app);
             let shown = accounts::snapshot(&app).shown_account().to_string();
+            let looking_at = crate::panel::focused_account(&app)
+                .or_else(|| desktop::main_active(&app).then(|| shown.clone()));
             for (label, webview) in app.webviews() {
                 let Some(account) = label
                     .strip_prefix("messenger-")
@@ -38,7 +40,7 @@ pub fn start(app: &AppHandle) {
                 else {
                     continue;
                 };
-                let now = away(stay_unseen, active, &shown, account);
+                let now = away(stay_unseen, looking_at.as_deref(), account);
                 let before = told.insert(label.clone(), now).unwrap_or(false);
                 if now || before {
                     let _ = webview.eval(format!(
@@ -55,14 +57,14 @@ mod tests {
     use super::away;
 
     #[test]
-    fn only_the_shown_tab_of_a_window_in_front_is_looked_at() {
-        assert!(!away(true, true, "a1", "a1"));
-        assert!(away(true, true, "a1", "a2"));
-        assert!(away(true, false, "a1", "a1"));
+    fn only_the_page_in_front_of_the_user_is_looked_at() {
+        assert!(!away(true, Some("a1"), "a1"));
+        assert!(away(true, Some("a1"), "a2"));
+        assert!(away(true, None, "a1"));
     }
 
     #[test]
     fn nothing_is_hidden_from_the_page_when_the_choice_is_off() {
-        assert!(!away(false, false, "a1", "a2"));
+        assert!(!away(false, None, "a2"));
     }
 }

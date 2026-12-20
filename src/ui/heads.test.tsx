@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Heads } from "./heads";
 import type { InboxEntry, InboxView } from "./inbox";
 
@@ -22,7 +22,7 @@ function view(entries: InboxEntry[], extra: Partial<InboxView> = {}): InboxView 
     entries, more: 0, size: 56, launcher: false, last: null,
     ring: { enabled: false, width: 3, angle: 135, count: 2, colors: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] },
     badge: { background: [128, 0, 128], text: [255, 255, 255] },
-    bubble: "auto", peek: null,
+    bubble: "auto", peek: null, panel: null,
     ...extra,
   };
 }
@@ -95,4 +95,36 @@ test("with the preview off there is no bubble, but a group's head wears the send
   expect(screen.queryByText("C")).toBeNull();
   act(() => { vi.advanceTimersByTime(5100); });
   expect(runtime.invoke).toHaveBeenCalledWith("end_peek", { account: "a1", thread: "1" });
+});
+
+function press(target: Element) {
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  proto.setPointerCapture = () => {};
+  proto.releasePointerCapture = () => {};
+  fireEvent.pointerDown(target, { button: 0, clientX: 5, clientY: 5, pointerId: 1 });
+  fireEvent.pointerUp(target, { button: 0, clientX: 5, clientY: 5, pointerId: 1 });
+}
+
+test("clicking a head opens its chat in the panel, and the head of the open chat is marked", async () => {
+  show(view([entry("1"), entry("2")], { panel: ["a1", "2"] }));
+  render(<Heads />);
+  const first = await screen.findByRole("button", { name: /Open chat with Chat 1/ });
+  const second = screen.getByRole("button", { name: /Open chat with Chat 2/ });
+  expect(first.getAttribute("aria-pressed")).toBe("false");
+  expect(second.getAttribute("aria-pressed")).toBe("true");
+  press(first);
+  expect(runtime.invoke).toHaveBeenCalledWith("open_panel", { account: "a1", thread: "1" });
+  expect(runtime.invoke).not.toHaveBeenCalledWith("open_thread", expect.anything());
+});
+
+test("the launcher opens the panel of the chat last open, or the window when there is none", async () => {
+  show(view([], { launcher: true, last: entry("9", { unread: false }) }));
+  const { unmount } = render(<Heads />);
+  press(await screen.findByRole("button", { name: "Open Mewsenger" }));
+  expect(runtime.invoke).toHaveBeenCalledWith("open_panel", { account: "a1", thread: "9" });
+  unmount();
+  show(view([], { launcher: true, last: null }));
+  render(<Heads />);
+  press(await screen.findByRole("button", { name: "Open Mewsenger" }));
+  expect(runtime.invoke).toHaveBeenCalledWith("heads_action", { action: "open" });
 });

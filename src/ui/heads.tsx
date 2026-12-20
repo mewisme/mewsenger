@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { X } from "lucide-react";
 import { useT } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { APP_ICON, ChatAvatar } from "@/ui/chat-avatar";
 import {
   accountHue, badgeLabel, chatTitle, clipPreview, ringBackground, useInbox,
@@ -76,16 +77,18 @@ const CLOSE_BUTTON =
   "absolute -left-1 -top-1 hidden size-5 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground group-hover:flex";
 
 /** One bubble: the chat's avatar, and a close button that shows on hover. */
-function Head({ entry, multiAccount, size, ring, badge, counted, peeking, beforeDrag }: {
+function Head({ entry, multiAccount, size, ring, badge, counted, peeking, open, beforeDrag }: {
   entry: InboxEntry; multiAccount: boolean; size: number; ring: Ring; badge: BadgeColors; counted: boolean;
   /** A new message from this chat is on show: a group wears the sender's picture. */
   peeking: boolean;
+  /** Its chat is open in the panel. */
+  open: boolean;
   beforeDrag?: () => Promise<unknown>;
 }) {
   const t = useT();
   const title = chatTitle(entry, t);
   const handlers = usePressOrDrag(() => {
-    void invoke("open_thread", { account: entry.account, thread: entry.thread }).catch(() => {});
+    void invoke("open_panel", { account: entry.account, thread: entry.thread }).catch(() => {});
   }, beforeDrag);
   const sender = peeking && entry.group ? entry.sender : null;
   const hint = entry.snippet ? `${title}: ${entry.snippet}` : title;
@@ -93,8 +96,8 @@ function Head({ entry, multiAccount, size, ring, badge, counted, peeking, before
   const label = t("inbox.openChat", { name: title });
   return (
     <div className="group relative" style={{ width: size, height: size }}>
-      <button type="button" aria-label={count === null ? label : `${label}, ${t("inbox.unread", { count })}`} title={hint}
-        className="cursor-pointer rounded-full" {...handlers}>
+      <button type="button" aria-label={count === null ? label : `${label}, ${t("inbox.unread", { count })}`} title={hint} aria-pressed={open}
+        className={cn("cursor-pointer rounded-full", open && "outline-2 outline-offset-2 outline-primary")} {...handlers}>
         <Circle size={size} ring={ring}>
           {(inner) => sender
             ? <ChatAvatar title={sender.name} picture={sender.picture} group={false} className="text-base" size={inner} />
@@ -128,7 +131,7 @@ function Launcher({ size, ring, last, total, badge, beforeDrag }: {
   const t = useT();
   const handlers = usePressOrDrag(() => {
     const request = last
-      ? invoke("open_thread", { account: last.account, thread: last.thread })
+      ? invoke("open_panel", { account: last.account, thread: last.thread })
       : invoke("heads_action", { action: "open" });
     void request.catch(() => {});
   }, beforeDrag);
@@ -219,7 +222,7 @@ function PeekBubble({ entry, peek, size, mode, onDone, onOpen }: {
 /** The floating chat heads: one bubble per unread chat, in a window that has no background. */
 export function Heads() {
   const t = useT();
-  const { entries, more, size, launcher, last, ring, badge, bubble, peek } = useInbox();
+  const { entries, more, size, launcher, last, ring, badge, bubble, peek, panel } = useInbox();
   const peeked = peek ? entries.find((e) => e.account === peek.account && e.thread === peek.thread) ?? null : null;
   const endPeek = () => {
     if (peek) void invoke("end_peek", { account: peek.account, thread: peek.thread }).catch(() => {});
@@ -256,7 +259,8 @@ export function Heads() {
       {entries.map((entry) => (
         <Head key={`${entry.account}/${entry.thread}`} entry={entry} multiAccount={multiAccount} size={size}
           ring={ring} badge={badge} counted={counted} beforeDrag={beforeDrag}
-          peeking={peek?.account === entry.account && peek.thread === entry.thread} />
+          peeking={peek?.account === entry.account && peek.thread === entry.thread}
+          open={panel?.[0] === entry.account && panel[1] === entry.thread} />
       ))}
       {more > 0 && (
         <button type="button" aria-label={t("inbox.more", { count: more })} title={t("inbox.more", { count: more })}
@@ -269,7 +273,7 @@ export function Heads() {
       </div>
       {peek && peek.width > 0 && peeked && bubble !== "off" && (
         <PeekBubble key={peekKey} entry={peeked} peek={peek} size={size} mode={bubble} onDone={endPeek}
-          onOpen={() => void invoke("open_thread", { account: peeked.account, thread: peeked.thread }).catch(() => {})} />
+          onOpen={() => void invoke("open_panel", { account: peeked.account, thread: peeked.thread }).catch(() => {})} />
       )}
     </main>
   );

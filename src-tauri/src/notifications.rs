@@ -598,8 +598,8 @@ pub fn notification_event(
     let account = crate::accounts::account_of(webview.label())
         .ok_or("origin not permitted")?
         .to_string();
-    let in_main = webview.window().label() == "main";
-    if !trusted(&current, webview.label()) || !in_main {
+    let in_window = crate::panel::hosts_pages(webview.window().label());
+    if !trusted(&current, webview.label()) || !in_window {
         return Err("origin not permitted".into());
     }
     let now = Instant::now();
@@ -637,8 +637,10 @@ pub fn notification_event(
             // focused window. A message for the tab on screen needs nothing;
             // one for another tab, with the window in use, shows on that tab;
             // otherwise a system toast.
-            let shown = crate::accounts::snapshot(&app).shown_account() == account;
-            let how = delivery(window_in_use(&app), shown);
+            // The chat panel counts as the window in use for its own account.
+            let in_panel = crate::panel::focused_account(&app).as_deref() == Some(account.as_str());
+            let shown = in_panel || crate::accounts::snapshot(&app).shown_account() == account;
+            let how = delivery(window_in_use(&app) || in_panel, shown);
             if how == Delivery::None {
                 return Ok(());
             }
@@ -798,6 +800,7 @@ fn remove_thread_toasts(app: &AppHandle, account: &str, thread: &str) {
 /// Drops everything held for an account whose tab closed or that was removed,
 /// and refreshes the totals.
 pub fn account_closed(app: &AppHandle, account: &str) {
+    crate::panel::account_gone(app, account);
     toast::clear_account(app, account);
     crate::inbox::clear_account(app, account);
     crate::inbox::forget_last(app, account);
