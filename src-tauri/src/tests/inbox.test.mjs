@@ -171,3 +171,49 @@ test('pictures are drawn small by the page, once each, and sent as JPEG data', a
   // The centre square of the wider picture is what gets drawn.
   assert.deepEqual(drawn[0].slice(0, 4), [50, 0, 100, 100]);
 });
+
+function drawingPage(people, chats) {
+  const modules = {};
+  const fetchedUrls = [];
+  const globals = {
+    fetch: async (url) => { fetchedUrls.push(url); return { ok: true, blob: async () => ({}) }; },
+    createImageBitmap: async () => ({ width: 100, height: 100 }),
+  };
+  const page = createPage({ modules, globals });
+  page.document.createElement = () => ({
+    getContext: () => ({ drawImage: () => {} }),
+    toDataURL: (type) => `data:${type};base64,QUJD`,
+  });
+  Object.assign(modules, facebookModules(page, { chats, contacts: people }).modules, {
+    getLSMediaContactProfilePictureUrl: (contact) => contact.small,
+  });
+  return { page, fetchedUrls };
+}
+const lastInbox = (page) => page.events.map(({ event }) => event).filter((e) => e.kind === 'inbox').at(-1);
+
+test('a signed picture address longer than 500 characters is still drawn', async () => {
+  const url = `https://cdn.example/p.jpg?sig=${'a'.repeat(700)}`;
+  const { page, fetchedUrls } = drawingPage(
+    [{ id: 5, name: 'Minh Anh', small: url }],
+    [{ threadKey: 5, threadType: 'one', unread: true, lastActivityTimestampMs: 2, snippet: 'a' }]);
+  page.blur();
+  await page.advance(4000);
+  assert.deepEqual(fetchedUrls, [url]);
+  assert.equal(lastInbox(page).items[0].picture, 'data:image/jpeg;base64,QUJD');
+  assert.equal(lastInbox(page).recent[0].picture, 'data:image/jpeg;base64,QUJD');
+});
+
+test('a chat keeps the picture drawn for it when the database stops giving one', async () => {
+  const people = [{ id: 5, name: 'Minh Anh', small: 'https://cdn.example/a.jpg' }];
+  const chats = [{ threadKey: 5, threadType: 'one', unread: true, lastActivityTimestampMs: 2, snippet: 'a' }];
+  const { page } = drawingPage(people, chats);
+  page.blur();
+  await page.advance(4000);
+  assert.equal(lastInbox(page).items[0].picture, 'data:image/jpeg;base64,QUJD');
+  people[0].small = null;
+  chats[0].snippet = 'b';
+  page.blur();
+  await page.advance(4000);
+  assert.equal(lastInbox(page).items[0].snippet, 'b');
+  assert.equal(lastInbox(page).items[0].picture, 'data:image/jpeg;base64,QUJD');
+});

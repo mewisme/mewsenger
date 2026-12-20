@@ -10,7 +10,9 @@ let inboxNextAt = 0;
 let inboxTimer = null;
 let inboxChecking = false;
 
-const httpsUrl = (value) => (typeof value === 'string' && value.startsWith('https://') && value.length <= 500 ? value : null);
+// Signed CDN addresses of pictures often run past 500 characters.
+const URL_MAX = 2048;
+const httpsUrl = (value) => (typeof value === 'string' && value.startsWith('https://') && value.length <= URL_MAX ? value : null);
 // End-to-end encrypted chats can report their text as the raw payload
 // ("2589625062##1170232642AQ...##..."); that is not something to show.
 const cipher = (text) => /^\d{6,}##/.test(text) || /##\d{6,}$/.test(text);
@@ -28,7 +30,8 @@ const rowSummary = (id) => {
     thread: id,
     title: texts[0] ?? '',
     snippet: texts[1] ?? '',
-    picture: httpsUrl(row.querySelector('img')?.src),
+    picture: httpsUrl(row.querySelector('img')?.src)
+      ?? httpsUrl(row.querySelector('svg image')?.getAttribute('href') ?? row.querySelector('svg image')?.getAttribute('xlink:href')),
     at: 0,
     group: false,
   };
@@ -62,8 +65,22 @@ const inlinePicture = async (url) => {
   drawnPictures.set(url, { data, retryAt: Date.now() + PICTURE_RETRY_MS });
   return data ?? url;
 };
-const withPictures = (items) => Promise.all(items.map(
-  async (item) => ({ ...item, picture: await inlinePicture(item.picture) })));
+// The last picture drawn for each chat: Messenger's addresses expire and some
+// chats have none for a while, and a chat head should not fall back to a
+// letter once its picture has been seen.
+const THREAD_PICTURES_MAX = 200;
+const threadPictures = new Map();
+const withPictures = (items) => Promise.all(items.map(async (item) => {
+  let picture = await inlinePicture(item.picture);
+  if (typeof picture === 'string' && picture.startsWith('data:')) {
+    threadPictures.delete(item.thread);
+    threadPictures.set(item.thread, picture);
+    if (threadPictures.size > THREAD_PICTURES_MAX) threadPictures.delete(threadPictures.keys().next().value);
+  } else if (threadPictures.has(item.thread)) {
+    picture = threadPictures.get(item.thread);
+  }
+  return { ...item, picture };
+}));
 
 // The newest chats, read or not; empty where the database does not answer.
 const recentItems = async () => {
@@ -74,7 +91,7 @@ const recentItems = async () => {
         thread: String(item.thread),
         title: clip(item.title, 140),
         snippet: cipher(item.snippet) ? '' : clip(item.snippet, 300),
-        picture: httpsUrl(item.picture),
+        picture: httpsUrl(item.picture) ?? httpsUrl(rowSummary(String(item.thread)).picture),
         at: Number.isFinite(item.at) && item.at > 0 ? Math.floor(item.at) : 0,
         group: item.group === true,
         unread: item.unread === true,

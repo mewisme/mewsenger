@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { ChatAvatar } from "./chat-avatar";
 
 afterEach(cleanup);
@@ -25,4 +25,33 @@ test("an avatar always has a solid background of its own", () => {
   expect(root.className).toContain("bg-secondary");
   expect(root.className).not.toMatch(/bg-\w+\/\d+/);
   expect(root.style.width).toBe("48px");
+});
+
+test("a drawn picture that has loaded once is shown at once when its chat head mounts again", async () => {
+  class LoadingImage extends EventTarget {
+    referrerPolicy = "";
+    crossOrigin: string | null = null;
+    complete = false;
+    naturalWidth = 0;
+    set src(_value: string) {
+      queueMicrotask(() => {
+        this.complete = true;
+        this.naturalWidth = 1;
+        this.dispatchEvent(new Event("load"));
+      });
+    }
+  }
+  vi.stubGlobal("Image", LoadingImage);
+  try {
+    const picture = "data:image/jpeg;base64,QUJD";
+    const first = render(<ChatAvatar title="Minh Anh" picture={picture} />);
+    expect(first.container.textContent).toBe("MA");
+    await waitFor(() => expect(first.container.querySelector("img")).not.toBeNull());
+    cleanup();
+    const again = render(<ChatAvatar title="Minh Anh" picture={picture} />);
+    expect(again.container.querySelector("img")?.getAttribute("src")).toBe(picture);
+    expect(again.container.textContent).toBe("");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -15,6 +15,21 @@ export function firstGlyph(title: string): string {
   return (m ? m[0] : Array.from(text)[0]).toUpperCase();
 }
 
+/**
+ * Pictures already shown once. A chat head that mounts again (the window
+ * opens, the list reorders) draws these straight away instead of showing the
+ * letter until the browser has decoded the picture a second time.
+ */
+const LOADED_MAX = 200;
+const loaded = new Set<string>();
+function remember(picture: string, status: string) {
+  // Only drawn pictures: an address can expire and then draw nothing.
+  if (status !== "loaded" || !picture.startsWith("data:")) return;
+  loaded.delete(picture);
+  loaded.add(picture);
+  if (loaded.size > LOADED_MAX) loaded.delete(loaded.values().next().value as string);
+}
+
 /** A stable background per name: the same group always gets the same color. */
 export function groupColor(title: string): string {
   let h = 0;
@@ -36,17 +51,26 @@ export function ChatAvatar({ title, picture, group = false, className, size }: {
   className?: string;
   size?: number;
 }) {
+  const known = picture !== null && loaded.has(picture);
   return (
     <Avatar aria-hidden="true" className={cn("bg-secondary", size ? "" : "size-10", className)}
       style={size ? { width: size, height: size } : undefined}>
-      {picture && <AvatarImage src={picture} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback
-        className={group ? "text-sm font-semibold text-white" : "bg-secondary text-sm font-semibold text-secondary-foreground"}
-        style={group ? { backgroundColor: groupColor(title) } : undefined}>
-        {group
-          ? firstGlyph(title) || "?"
-          : initials(title) || "?"}
-      </AvatarFallback>
+      {picture && known && (
+        <img src={picture} alt="" referrerPolicy="no-referrer" className="aspect-square size-full rounded-full object-cover" />
+      )}
+      {picture && !known && (
+        <AvatarImage src={picture} alt="" referrerPolicy="no-referrer"
+          onLoadingStatusChange={(status) => remember(picture, status)} />
+      )}
+      {!known && (
+        <AvatarFallback
+          className={group ? "text-sm font-semibold text-white" : "bg-secondary text-sm font-semibold text-secondary-foreground"}
+          style={group ? { backgroundColor: groupColor(title) } : undefined}>
+          {group
+            ? firstGlyph(title) || "?"
+            : initials(title) || "?"}
+        </AvatarFallback>
+      )}
     </Avatar>
   );
 }
