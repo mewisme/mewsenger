@@ -427,14 +427,17 @@ fn entries(app: &AppHandle, source: Source) -> View {
     if heads {
         all.truncate(MAX_HEADS);
     }
+    // The bubble that brings the window back is only there while no unread
+    // chat has a head: with unread chats the heads are those chats.
+    if !all.is_empty() {
+        last = None;
+    }
     if let Some(entry) = last.as_mut() {
         entry.account_name = account_label(app, &entry.account);
-        // It has its own bubble; no second one for the same chat.
-        all.retain(|other| {
-            !(other.account == entry.account && other.item.thread == entry.item.thread)
-        });
     }
-    view(all, more, last)
+    let mut shown = view(all, more, last);
+    shown.launcher = shown.launcher && shown.entries.is_empty() && shown.more == 0;
+    shown
 }
 
 /// The chat as the lists know it, read or not; for the head of the chat open
@@ -925,7 +928,7 @@ fn sync_heads_now(app: &AppHandle) {
         return;
     }
     // The wanted check may have ended the mode; the launcher follows it.
-    view.launcher = HEADS_MODE.load(Ordering::Acquire);
+    view.launcher = HEADS_MODE.load(Ordering::Acquire) && view.entries.is_empty() && view.more == 0;
     let size = f64::from(view.size);
     let width = heads_width(size);
     let height = heads_height(head_slots(&view), size);
