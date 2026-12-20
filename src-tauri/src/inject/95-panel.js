@@ -3,8 +3,12 @@
 const PANEL_MARK = 'data-mew-panel';
 const PANEL_CSS = `
   html[${PANEL_MARK}] [data-mew-list],
-  html[${PANEL_MARK}] [data-mew-chat-row] > :nth-child(2),
   html[${PANEL_MARK}] .mew-pane-edge { display: none !important; }
+  /* The details Messenger shows for the info button replace the chat at this width: they
+     must stay, and fill the panel whatever width was saved for them in the full window. */
+  html[${PANEL_MARK}] [data-mew-chat-row] > :nth-child(2) {
+    flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+  }
   /* The conversation fills the panel: no margin or card edge around it. */
   html[${PANEL_MARK}] :has([role="main"]), html[${PANEL_MARK}] body {
     padding: 0 !important; margin: 0 !important; gap: 0 !important; border-radius: 0 !important;
