@@ -19,7 +19,7 @@ import { AboutSection } from "@/ui/about-section";
 import { AccountsSection } from "@/ui/accounts-section";
 import { AgentsSection } from "@/ui/agents-section";
 import {
-  HEADS_SIZES, HOTKEYS, MOTIONS, TRANSLATE_LANGS,
+  HEADS_BUBBLES, HEADS_SIZES, HOTKEYS, MOTIONS, TRANSLATE_LANGS,
   type BoolPreference, type PreferenceControls, type Preferences, type Theme, type UpdateSchedule,
 } from "@/ui/preferences";
 import { useMotion } from "@/lib/motion";
@@ -256,6 +256,19 @@ export function Settings({ version }: { version: string }) {
                     <SelectContent>
                       {HEADS_SIZES.map((value) => (
                         <SelectItem key={value} value={value}>{t(`general.headsSize.${value}`)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
+                <SettingRow id="pref-heads-bubble" label={t("general.headsBubble")} hint={t("general.headsBubbleHint")}>
+                  <Select value={prefs?.heads_bubble ?? "auto"} disabled={prefs === null}
+                    onValueChange={(value) => controls.setChoice("heads_bubble", value)}>
+                    <SelectTrigger id="pref-heads-bubble" aria-label={t("general.headsBubble")} className="w-52">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {HEADS_BUBBLES.map((value) => (
+                        <SelectItem key={value} value={value}>{t(`general.headsBubble.${value}`)}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { translate } from "@/i18n";
-import { accountHue, badgeLabel, chatTitle, initials, ringBackground, timeAgo, type InboxEntry } from "./inbox";
+import { accountHue, badgeLabel, chatTitle, clipPreview, initials, ringBackground, timeAgo, type InboxEntry } from "./inbox";
 
 const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate("en", key, values);
 
@@ -42,4 +42,14 @@ test("a ring is a solid colour, or colours blended along the chosen angle, or no
 test("the count on a head stops at 9+", () => {
   expect(badgeLabel(9)).toBe("9");
   expect(badgeLabel(10)).toBe("9+");
+});
+
+test("a preview keeps 100 characters whole, folds white space and never splits an emoji or an accent", () => {
+  expect(clipPreview("a".repeat(100))).toBe("a".repeat(100));
+  expect(clipPreview("a".repeat(101))).toBe(`${"a".repeat(100)}…`);
+  const family = "👨‍👩‍👧";
+  expect(clipPreview(`${"a".repeat(99)}${family}b`)).toBe(`${"a".repeat(99)}${family}…`);
+  expect(clipPreview("a\n  b")).toBe("a b");
+  const accented = "e\u0301".repeat(100);
+  expect(clipPreview(accented)).toBe(accented);
 });

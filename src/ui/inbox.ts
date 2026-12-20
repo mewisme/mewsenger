@@ -43,6 +43,21 @@ export interface InboxView {
   last: InboxEntry | null;
   ring: Ring;
   badge: BadgeColors;
+  bubble: HeadsBubble;
+  /** The chat whose new message is shown beside its head; `width` 0 means no bubble. */
+  peek: Peek | null;
+}
+
+export type HeadsBubble = "auto" | "until_opened" | "off";
+
+export interface Peek {
+  account: string;
+  thread: string;
+  /** Top of the bubble in the window, in pixels. */
+  top: number;
+  width: number;
+  /** The side of the window the bubble is on. */
+  side: "left" | "right";
 }
 
 const NO_RING: Ring = {
@@ -52,7 +67,17 @@ const NO_RING: Ring = {
 const EMPTY: InboxView = {
   entries: [], more: 0, size: 56, launcher: false, last: null, ring: NO_RING,
   badge: { background: [213, 35, 49], text: [255, 255, 255] },
+  bubble: "auto", peek: null,
 };
+
+const PREVIEW_PIECE = /\p{RI}{2}|\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?(?:\u200D\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?)*|\P{M}\p{M}*/gu;
+
+/** A message as the bubble shows it: white space made single, and at most `max` characters (an emoji or a letter with its accents is one) followed by "…". */
+export function clipPreview(text: string, max = 100): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const pieces = flat.match(PREVIEW_PIECE) ?? [];
+  return pieces.length > max ? `${pieces.slice(0, max).join("")}…` : flat;
+}
 
 /** "1" to "9", then "9+"; the same cap as the taskbar badge. */
 export function badgeLabel(count: number): string {

@@ -191,6 +191,30 @@ impl Motion {
     }
 }
 
+/// How long a new message stays beside its chat head.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum HeadsBubble {
+    /// A few seconds.
+    #[default]
+    Auto,
+    /// Until the head is clicked; only the newest message is kept.
+    UntilOpened,
+    /// Not at all (the head still shows who wrote).
+    Off,
+}
+
+impl HeadsBubble {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auto" => Some(Self::Auto),
+            "until_opened" => Some(Self::UntilOpened),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
+}
+
 /// Size of the floating chat heads.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -255,6 +279,7 @@ pub struct Prefs {
     pub chat_heads: bool,
     pub heads_size: HeadsSize,
     pub heads_ring: Ring,
+    pub heads_bubble: HeadsBubble,
     /// Animations: `None` follows the Windows setting.
     pub motion: Option<Motion>,
     /// Closing the window leaves chat heads on screen instead of hiding it.
@@ -303,6 +328,7 @@ impl Default for Prefs {
             chat_heads: false,
             heads_size: HeadsSize::Medium,
             heads_ring: Ring::default(),
+            heads_bubble: HeadsBubble::Auto,
             motion: None,
             close_to_heads: false,
             hotkey: Hotkey::Off,
@@ -449,7 +475,7 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
 }
 
 /// Sets a preference that is one of a few named values: "hotkey", "heads_size",
-/// "translate_to" or "motion" ("system" follows Windows).
+/// "translate_to", "heads_bubble" or "motion" ("system" follows Windows).
 pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, String> {
     let state = app.state::<Mutex<Prefs>>();
     let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
@@ -460,6 +486,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
         "translate_to" => {
             next.translate_to = crate::translate::Lang::parse(value).ok_or("unknown language")?
         }
+        "heads_bubble" => next.heads_bubble = HeadsBubble::parse(value).ok_or("unknown bubble")?,
         "motion" => {
             next.motion = match value {
                 "system" => None,
@@ -480,7 +507,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
     crate::mcp::publish(crate::mcp::Event::Preferences);
-    if key == "heads_size" {
+    if key == "heads_size" || key == "heads_bubble" {
         crate::inbox::changed(app);
     }
     if key == "translate_to" {

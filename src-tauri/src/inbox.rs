@@ -15,7 +15,7 @@ use tauri::{
 
 use std::sync::atomic::AtomicBool;
 
-use crate::prefs::{Prefs, Ring};
+use crate::prefs::{HeadsBubble, Prefs, Ring};
 use crate::shell::LocalKind;
 use crate::{accounts, desktop, notifications, shell};
 
@@ -103,6 +103,88 @@ pub struct Inbox {
     /// Chat heads the user closed, with the time of the message they closed:
     /// a newer message brings the head back.
     dismissed: HashMap<(String, String), u64>,
+    /// Accounts whose list has been reported at least once: what the first
+    /// list holds is not news.
+    seen: HashSet<String>,
+    /// The chat whose newest message is shown beside its head (account, thread).
+    peek: Option<(String, String)>,
+}
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// Where the bubble with a new message sits in the heads window, in logical pixels.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PeekView {
+    pub account: String,
+    pub thread: String,
+    /// Top of the bubble. Its width is 0 when there is no bubble, only the
+    /// sender's picture on the head.
+    pub top: f64,
+    pub width: f64,
+    /// The side of the window the bubble is on.
+    pub side: Side,
+}
+
+const BUBBLE_MIN: f64 = 160.0;
+const BUBBLE_MAX: f64 = 360.0;
+/// Room kept between the bubble and the far edge of the screen.
+const BUBBLE_MARGIN: f64 = 24.0;
+/// Space between the column of heads and the bubble.
+const BUBBLE_GAP: f64 = 8.0;
+/// Five lines of text and its padding.
+const BUBBLE_HEIGHT: f64 = 110.0;
+
+/// Width of the bubble for a screen `area_width` wide and a column
+/// `column_width` wide, all in logical pixels.
+fn bubble_width(area_width: f64, column_width: f64) -> f64 {
+    (area_width - column_width - BUBBLE_MARGIN - BUBBLE_GAP).clamp(BUBBLE_MIN, BUBBLE_MAX)
+}
+
+/// Top of the head at `index` (the launcher counts as the first).
+fn head_top(index: usize, size: f64) -> f64 {
+    HEAD_PADDING + index as f64 * (size + HEAD_GAP)
+}
+
+/// Height the window needs to hold a bubble beside a column of `column_height`.
+fn peek_height(column_height: f64) -> f64 {
+    column_height.max(BUBBLE_HEIGHT + 2.0 * HEAD_PADDING)
+}
+
+/// Where the bubble starts: level with its head, pulled up when it would pass
+/// the bottom of a window `height` tall.
+fn bubble_top(head_top: f64, height: f64) -> f64 {
+    head_top
+        .min(height - HEAD_PADDING - BUBBLE_HEIGHT)
+        .max(HEAD_PADDING)
+}
+
+/// The chat that just got a message: the newest of those that are new or have
+/// a later message than before. None for the first list of an account.
+fn newest_arrival<'a>(previous: Option<&[Item]>, next: &'a [Item]) -> Option<&'a Item> {
+    let previous = previous?;
+    next.iter()
+        .filter(|item| {
+            previous
+                .iter()
+                .find(|p| p.thread == item.thread)
+                .is_none_or(|p| item.at > p.at)
+        })
+        .max_by_key(|item| item.at)
+}
+
+fn clear_peek(inbox: &mut Inbox, account: &str, thread: &str) {
+    if inbox
+        .peek
+        .as_ref()
+        .is_some_and(|(a, t)| a == account && t == thread)
+    {
+        inbox.peek = None;
+    }
 }
 
 /// An unread chat as a view lists it.
@@ -129,6 +211,9 @@ pub struct View {
     pub ring: Ring,
     /// The colours of the count on a head: Windows' accent and the digits on it.
     pub badge: crate::accent::Badge,
+    pub bubble: HeadsBubble,
+    /// The chat whose new message is shown beside its head.
+    pub peek: Option<PeekView>,
 }
 
 fn now_ms() -> u64 {
@@ -233,6 +318,8 @@ fn entries(app: &AppHandle, source: Source) -> View {
         last,
         ring: prefs.heads_ring,
         badge: crate::accent::badge(),
+        bubble: prefs.heads_bubble,
+        peek: None,
     };
     let mut all: Vec<Entry> = Vec::new();
     let mut last: Option<Entry> = None;
@@ -451,9 +538,11 @@ pub fn update(
 ) -> Result<(), String> {
     let mut items = clean(items)?;
     let mut recent = clean(recent)?;
+    let away = !desktop::main_active(app);
     {
         let state = app.state::<Mutex<Inbox>>();
         let mut inbox = state.lock().map_err(|_| "inbox unavailable")?;
+        let first = inbox.seen.insert(account.to_string());
         let previous = inbox.items.get(account).cloned().unwrap_or_default();
         let now = now_ms();
         for item in &mut items {
@@ -464,6 +553,13 @@ pub fn update(
                     .iter()
                     .find(|p| p.thread == item.thread)
                     .map_or(now, |p| p.at);
+            }
+        }
+        if away {
+            let arrival = newest_arrival((!first).then_some(previous.as_slice()), &items)
+                .map(|item| item.thread.clone());
+            if let Some(thread) = arrival {
+                inbox.peek = Some((account.to_string(), thread));
             }
         }
         let previous_recent = inbox.recent.get(account).cloned().unwrap_or_default();
@@ -501,6 +597,9 @@ pub fn clear_account(app: &AppHandle, account: &str) {
             inbox.items.remove(account);
             inbox.recent.remove(account);
             inbox.dismissed.retain(|(a, _), _| a != account);
+            if inbox.peek.as_ref().is_some_and(|(a, _)| a == account) {
+                inbox.peek = None;
+            }
         }
     }
     changed(app);
@@ -521,6 +620,7 @@ pub fn remove_thread(app: &AppHandle, account: &str, thread: &str) {
             inbox
                 .dismissed
                 .remove(&(account.to_string(), thread.to_string()));
+            clear_peek(&mut inbox, account, thread);
         }
     }
     changed(app);
@@ -539,6 +639,7 @@ pub fn dismiss(app: &AppHandle, account: &str, thread: &str) {
                     .dismissed
                     .insert((account.to_string(), thread.to_string()), at);
             }
+            clear_peek(&mut inbox, account, thread);
         }
     }
     changed(app);
@@ -628,47 +729,197 @@ fn heads_wanted(app: &AppHandle, view: &View) -> bool {
         || HEADS_MODE.load(Ordering::Acquire)
 }
 
+/// How far the window reaches to the left of the column of heads (physical
+/// pixels) while a bubble makes it wider; None while it is only the column.
+static EXTENT: Mutex<Option<i32>> = Mutex::new(None);
+/// The list the heads last got, for a view that opens after it was sent.
+static LAST_VIEW: Mutex<Option<View>> = Mutex::new(None);
+
+fn set_extent(left: Option<i32>) {
+    if let Ok(mut extent) = EXTENT.lock() {
+        *extent = left;
+    }
+}
+
+fn extent() -> Option<i32> {
+    EXTENT.lock().ok().and_then(|extent| *extent)
+}
+
+/// Moves and resizes the window in one step (physical pixels), so it never
+/// shows a frame at the new size in the old place.
+fn set_bounds(window: &WebviewWindow, (x, y, w, h): (i32, i32, i32, i32)) {
+    ignore_moves_for(Duration::from_millis(150));
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+        };
+        // SAFETY: the handle belongs to a live window of this app.
+        let moved = unsafe {
+            SetWindowPos(
+                hwnd.0 as _,
+                std::ptr::null_mut(),
+                x,
+                y,
+                w,
+                h,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+        if moved != 0 {
+            return;
+        }
+    }
+    let _ = window.set_size(tauri::PhysicalSize::new(w.max(1) as u32, h.max(1) as u32));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
 /// Shows, resizes or hides the chat heads to match the lists and the main window.
 pub fn sync_heads(app: &AppHandle) {
     let app = app.clone();
-    std::thread::spawn(move || {
-        let Ok(_guard) = HEADS_LOCK.lock() else {
-            return;
-        };
-        let mut view = entries(&app, Source::Heads);
-        if !heads_wanted(&app, &view) {
-            // Destroyed, not hidden: a hidden window keeps a web process alive.
-            if let Some(window) = app.get_webview_window(HEADS) {
-                let _ = window.destroy();
-            }
+    std::thread::spawn(move || sync_heads_now(&app));
+}
+
+fn current_peek(app: &AppHandle) -> Option<(String, String)> {
+    let state = app.try_state::<Mutex<Inbox>>()?;
+    let inbox = state.lock().ok()?;
+    inbox.peek.clone()
+}
+
+fn forget_peek(app: &AppHandle) {
+    if let Some(state) = app.try_state::<Mutex<Inbox>>() {
+        if let Ok(mut inbox) = state.lock() {
+            inbox.peek = None;
+        }
+    }
+}
+
+fn px(logical: f64, scale: f64) -> i32 {
+    (logical * scale).round() as i32
+}
+
+fn sync_heads_now(app: &AppHandle) {
+    let Ok(_guard) = HEADS_LOCK.lock() else {
+        return;
+    };
+    let mut view = entries(app, Source::Heads);
+    if !heads_wanted(app, &view) {
+        // Destroyed, not hidden: a hidden window keeps a web process alive.
+        if let Some(window) = app.get_webview_window(HEADS) {
+            let _ = window.destroy();
+        }
+        set_extent(None);
+        if let Ok(mut last) = LAST_VIEW.lock() {
+            *last = None;
+        }
+        forget_peek(app);
+        return;
+    }
+    // The wanted check may have ended the mode; the launcher follows it.
+    view.launcher = HEADS_MODE.load(Ordering::Acquire);
+    let size = f64::from(view.size);
+    let width = heads_width(size);
+    let height = heads_height(head_slots(&view), size);
+    let window = match local_window(app, HEADS, "heads", (width, height)) {
+        Ok(window) => window,
+        Err(error) => {
+            eprintln!("could not open the chat heads: {error}");
             return;
         }
-        // The wanted check may have ended the mode; the launcher follows it.
-        view.launcher = HEADS_MODE.load(Ordering::Acquire);
-        let size = f64::from(view.size);
-        let width = heads_width(size);
-        let height = heads_height(head_slots(&view), size);
-        let window = match local_window(&app, HEADS, "heads", (width, height)) {
-            Ok(window) => window,
-            Err(error) => {
-                eprintln!("could not open the chat heads: {error}");
-                return;
-            }
-        };
-        let first_show = !window.is_visible().unwrap_or(false);
+    };
+    let first_show = !window.is_visible().unwrap_or(false);
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let narrow = (px(width, scale), px(height, scale));
+    if first_show {
+        set_extent(None);
+        let _ = window.set_size(LogicalSize::new(width, height));
+        place_heads(app, &window, width, height);
+    } else if extent().is_none() {
         let _ = window.set_size(LogicalSize::new(width, height));
         // A taller stack must not run off the bottom of the screen.
-        if !first_show {
-            dock_heads(&app, &window, false);
-        }
-        if first_show {
-            place_heads(&app, &window, width, height);
-            let _ = app.emit_to(HEADS, "inbox-changed", view.clone());
-            let _ = window.show();
-        } else {
-            let _ = app.emit_to(HEADS, "inbox-changed", view.clone());
-        }
+        dock_heads(app, &window, false);
+    }
+    // The column of heads, wherever the window now reaches.
+    let column = window
+        .outer_position()
+        .map(|pos| (pos.x + extent().unwrap_or(0), pos.y))
+        .unwrap_or((0, 0));
+
+    let peek = current_peek(app).and_then(|(account, thread)| {
+        let index = view
+            .entries
+            .iter()
+            .position(|e| e.account == account && e.item.thread == thread)?;
+        Some((index, account, thread))
     });
+    if peek.is_none() {
+        forget_peek(app);
+    }
+    let mut target = None;
+    if let Some((index, account, thread)) = peek {
+        let top = head_top(index + usize::from(view.launcher), size);
+        let wants_bubble =
+            view.bubble != HeadsBubble::Off && !view.entries[index].item.snippet.is_empty();
+        let mut shown = PeekView {
+            account,
+            thread,
+            top,
+            width: 0.0,
+            side: Side::Left,
+        };
+        if wants_bubble {
+            if let Some(area) = work_area_of(app, column, narrow) {
+                let side = if column.0 + narrow.0 >= area.0 + area.2 - 1 {
+                    Side::Right
+                } else {
+                    Side::Left
+                };
+                let bubble = bubble_width(f64::from(area.2) / scale, width);
+                let total_h = peek_height(height);
+                let reach = px(BUBBLE_GAP + bubble, scale);
+                let left = if side == Side::Right { reach } else { 0 };
+                target = Some((
+                    left,
+                    (
+                        column.0 - left,
+                        column.1,
+                        narrow.0 + reach,
+                        px(total_h, scale),
+                    ),
+                ));
+                shown.top = bubble_top(top, total_h);
+                shown.width = bubble;
+                shown.side = side;
+            }
+        }
+        view.peek = Some(shown);
+    }
+    match target {
+        Some((left, bounds)) => {
+            let now = (|| {
+                let pos = window.outer_position().ok()?;
+                let size = window.outer_size().ok()?;
+                Some((pos.x, pos.y, size.width as i32, size.height as i32))
+            })();
+            if now != Some(bounds) {
+                set_bounds(&window, bounds);
+            }
+            set_extent(Some(left));
+        }
+        None if extent().is_some() => {
+            // The bubble is gone: back to the column, where it stood.
+            set_bounds(&window, (column.0, column.1, narrow.0, narrow.1));
+            set_extent(None);
+        }
+        None => {}
+    }
+    if let Ok(mut last) = LAST_VIEW.lock() {
+        *last = Some(view.clone());
+    }
+    let _ = app.emit_to(HEADS, "inbox-changed", view);
+    if first_show {
+        let _ = window.show();
+    }
 }
 
 /// Puts the heads where the user left them, or at the right edge of the
@@ -800,7 +1051,8 @@ fn dock_heads(app: &AppHandle, window: &WebviewWindow, animate: bool) {
 /// The heads window moved (dragged, or placed): once it stops it glides to
 /// the nearer screen side, and its place is remembered.
 pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
-    if moves_ignored() {
+    // While a bubble widens the window, the window is not where the column is.
+    if moves_ignored() || extent().is_some() {
         return;
     }
     let generation = HEADS_MOVES.fetch_add(1, Ordering::AcqRel) + 1;
@@ -836,7 +1088,28 @@ fn views(webview: &tauri::Webview, kinds: &[LocalKind]) -> Result<LocalKind, Str
 #[tauri::command]
 pub fn list_inbox(webview: tauri::Webview, app: AppHandle) -> Result<View, String> {
     views(&webview, &[LocalKind::Heads])?;
-    Ok(entries(&app, Source::Heads))
+    let last = LAST_VIEW.lock().ok().and_then(|last| last.clone());
+    Ok(last.unwrap_or_else(|| entries(&app, Source::Heads)))
+}
+
+/// The bubble with a new message has been shown long enough, or the head is
+/// being dragged: the head goes back to its own picture. Returns once the
+/// window is back to a column.
+#[tauri::command]
+pub async fn end_peek(
+    webview: tauri::Webview,
+    app: AppHandle,
+    account: String,
+    thread: String,
+) -> Result<(), String> {
+    views(&webview, &[LocalKind::Heads])?;
+    if let Some(state) = app.try_state::<Mutex<Inbox>>() {
+        if let Ok(mut inbox) = state.lock() {
+            clear_peek(&mut inbox, &account, &thread);
+        }
+    }
+    sync_heads_now(&app);
+    Ok(())
 }
 
 /// Shows the chat of a head.
@@ -893,6 +1166,52 @@ mod tests {
             unread_count: None,
             sender: None,
         }
+    }
+
+    #[test]
+    fn a_bubble_takes_the_room_the_screen_has_within_limits() {
+        assert_eq!(bubble_width(1920.0, 68.0), 360.0);
+        assert_eq!(bubble_width(250.0, 68.0), 160.0);
+        assert_eq!(bubble_width(300.0, 68.0), 200.0);
+        assert_eq!(bubble_width(400.0, 68.0), 300.0);
+        assert_eq!(bubble_top(10.0, 400.0), 10.0);
+        assert_eq!(bubble_top(380.0, 400.0), 400.0 - 10.0 - 110.0);
+        assert_eq!(bubble_top(380.0, 100.0), 10.0);
+        assert_eq!(peek_height(76.0), BUBBLE_HEIGHT + 2.0 * HEAD_PADDING);
+        assert_eq!(peek_height(500.0), 500.0);
+        assert_eq!(head_top(2, 56.0), HEAD_PADDING + 2.0 * (56.0 + HEAD_GAP));
+    }
+
+    fn arrival(thread: &str, at: u64) -> Item {
+        Item { at, ..item(thread) }
+    }
+
+    #[test]
+    fn only_a_message_that_came_after_the_last_list_is_an_arrival() {
+        let before = vec![arrival("1", 10), arrival("2", 20)];
+        // The first list of an account is the baseline, not news.
+        assert_eq!(newest_arrival(None, &before), None);
+        // A new chat.
+        let new_chat = vec![arrival("1", 10), arrival("2", 20), arrival("3", 30)];
+        assert_eq!(
+            newest_arrival(Some(&before), &new_chat).map(|i| i.thread.as_str()),
+            Some("3")
+        );
+        // A later message in a chat already listed.
+        let later = vec![arrival("1", 40), arrival("2", 20)];
+        assert_eq!(
+            newest_arrival(Some(&before), &later).map(|i| i.thread.as_str()),
+            Some("1")
+        );
+        // Only the order changed.
+        let reordered = vec![arrival("2", 20), arrival("1", 10)];
+        assert_eq!(newest_arrival(Some(&before), &reordered), None);
+        // Two arrivals: the newer one.
+        let two = vec![arrival("3", 50), arrival("4", 60)];
+        assert_eq!(
+            newest_arrival(Some(&before), &two).map(|i| i.thread.as_str()),
+            Some("4")
+        );
     }
 
     #[test]
@@ -1002,6 +1321,8 @@ mod tests {
             last: None,
             ring: Ring::default(),
             badge: crate::accent::badge_for(crate::accent::FALLBACK),
+            bubble: HeadsBubble::Auto,
+            peek: None,
         };
         // The bubbles, the "+N" bubble and the one that brings the window back.
         assert_eq!(head_slots(&view), MAX_HEADS + 2);

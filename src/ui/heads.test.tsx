@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Heads } from "./heads";
 import type { InboxEntry, InboxView } from "./inbox";
 
@@ -22,6 +22,7 @@ function view(entries: InboxEntry[], extra: Partial<InboxView> = {}): InboxView 
     entries, more: 0, size: 56, launcher: false, last: null,
     ring: { enabled: false, width: 3, angle: 135, count: 2, colors: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] },
     badge: { background: [128, 0, 128], text: [255, 255, 255] },
+    bubble: "auto", peek: null,
     ...extra,
   };
 }
@@ -35,7 +36,10 @@ beforeEach(() => {
   runtime.invoke.mockReset();
   runtime.listen.mockReset().mockImplementation(() => Promise.resolve(() => {}));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 test("each head carries its own unread count in the accent colours, capped at 9+", async () => {
   show(view([entry("1", { unread_count: 3 }), entry("2", { unread_count: 25 })]));
@@ -52,4 +56,43 @@ test("when a page cannot count, the launcher carries the number of unread chats 
   render(<Heads />);
   await waitFor(() => expect(screen.getAllByTestId("count-badge").length).toBe(1));
   expect(screen.getByTestId("count-badge").textContent).toBe("4");
+});
+
+const PEEK = { account: "a1", thread: "1", top: 10, width: 240, side: "left" as const };
+const LONG = `${"word ".repeat(30)}end`;
+
+async function shown(next: InboxView) {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  show(next);
+  render(<Heads />);
+  await screen.findByRole("button", { name: /Open chat with Chat 1/ });
+}
+
+test("a new message shows beside its head, cut to 100 characters, and goes after a few seconds", async () => {
+  await shown(view([entry("1", { snippet: LONG })], { peek: PEEK }));
+  const bubble = screen.getByText(/^word word/);
+  expect(bubble.textContent?.endsWith("…")).toBe(true);
+  expect(Array.from(bubble.textContent ?? "").length).toBe(101);
+  act(() => { vi.advanceTimersByTime(5100); });
+  expect(runtime.invoke).not.toHaveBeenCalledWith("end_peek", expect.anything());
+  act(() => { vi.advanceTimersByTime(300); });
+  expect(runtime.invoke).toHaveBeenCalledWith("end_peek", { account: "a1", thread: "1" });
+});
+
+test("a bubble kept until the head is opened is still there a minute later", async () => {
+  await shown(view([entry("1")], { peek: PEEK, bubble: "until_opened" }));
+  act(() => { vi.advanceTimersByTime(60_000); });
+  expect(runtime.invoke).not.toHaveBeenCalledWith("end_peek", expect.anything());
+  expect(screen.getByText("hello")).toBeTruthy();
+});
+
+test("with the preview off there is no bubble, but a group's head wears the sender's picture", async () => {
+  const sender = { name: "Bob", picture: null };
+  await shown(view([entry("1", { group: true, sender })], { peek: { ...PEEK, width: 0 }, bubble: "off" }));
+  expect(screen.queryByText("hello")).toBeNull();
+  // The group would show the first letter of its name; the sender shows their own initial.
+  expect(screen.getByText("B")).toBeTruthy();
+  expect(screen.queryByText("C")).toBeNull();
+  act(() => { vi.advanceTimersByTime(5100); });
+  expect(runtime.invoke).toHaveBeenCalledWith("end_peek", { account: "a1", thread: "1" });
 });

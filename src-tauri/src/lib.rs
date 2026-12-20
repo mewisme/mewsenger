@@ -111,6 +111,7 @@ pub fn run() {
             inbox::list_inbox,
             inbox::open_thread,
             motion::get_motion,
+            inbox::end_peek,
             inbox::dismiss_head,
             inbox::heads_action,
             mcp::mcp_info,

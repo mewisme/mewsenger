@@ -12,6 +12,7 @@
     "allow-open-thread",
     "allow-dismiss-head",
     "allow-heads-action",
+    "allow-end-peek",
     "allow-get-motion"
   ]
 }

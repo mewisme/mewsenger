@@ -117,10 +117,10 @@ test('the chat heads get only the inbox commands they use', () => {
   assert.deepEqual(byId('heads').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
     'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-heads-action',
-    'allow-get-motion',
+    'allow-end-peek', 'allow-get-motion',
   ]);
   for (const capability of capabilities) {
     if (capability.identifier === 'heads') continue;
-    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|heads-action/.test(p)), capability.identifier);
+    assert.ok(!capability.permissions.some((p) => /inbox|open-thread|dismiss-head|heads-action|end-peek/.test(p)), capability.identifier);
   }
 });

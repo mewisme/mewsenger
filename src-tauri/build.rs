@@ -62,6 +62,7 @@ fn main() {
             "get_motion",
             "list_inbox",
             "open_thread",
+            "end_peek",
             "dismiss_head",
             "heads_action",
             "mcp_info",
