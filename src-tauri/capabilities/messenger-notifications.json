@@ -12,6 +12,4 @@
   "permissions": [
     "allow-notification-event"
   ]
-    "allow-notification-event",
-    "allow-translate-text"
 }
