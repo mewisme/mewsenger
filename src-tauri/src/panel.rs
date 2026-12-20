@@ -149,16 +149,6 @@ fn style_window(window: &tauri::Window, reduce_motion: bool) {
 #[cfg(not(windows))]
 fn style_window(_window: &tauri::Window, _reduce_motion: bool) {}
 
-/// Tells the page it is in the panel and which chat it belongs to; the page
-/// returns to that chat if Messenger's back arrow shows its chat list.
-fn mark_page(webview: &tauri::Webview, url: &tauri::Url) {
-    if let Ok(target) = serde_json::to_string(url.as_str()) {
-        let _ = webview.eval(format!(
-            "window.__mewSetPanel && window.__mewSetPanel(true, {target})"
-        ));
-    }
-}
-
 /// Moves a page into another window. Tauri holds a lock on the page while it
 /// asks the main thread to do the move, and the main thread takes that same
 /// lock whenever it lays the page out; asked from a worker, the two wait for
@@ -199,7 +189,6 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
     };
     if open_chat().is_some() {
         // Another chat of the same account: the page stays where it is.
-        mark_page(&webview, &url);
         desktop::navigate_thread(app, account, &url);
         set_open(Some((account.to_string(), thread.to_string())));
         let _ = app.emit_to(
@@ -262,7 +251,7 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
         position: LogicalPosition::new(0.0, BAR_H).into(),
         size: LogicalSize::new(PANEL_W, PANEL_H - BAR_H + PAGE_OVERHANG).into(),
     });
-    mark_page(&webview, &url);
+    let _ = webview.eval("window.__mewSetPanel && window.__mewSetPanel(true)");
     desktop::navigate_thread(app, account, &url);
 
     let scale = window.scale_factor().unwrap_or(1.0);
