@@ -9,9 +9,6 @@ const PANEL_CSS = `
   html[${PANEL_MARK}] [data-mew-chat-row] > :nth-child(2) {
     flex: 1 1 auto !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important;
   }
-  /* The page is taller than the panel (see PAGE_OVERHANG in panel.rs): dialogs are fixed to the
-     viewport, so the root box becomes their frame and they end where the panel does. */
-  html[${PANEL_MARK}] body { height: calc(100vh - 32px) !important; transform: translateZ(0); }
   /* The conversation fills the panel: no margin or card edge around it. */
   html[${PANEL_MARK}] :has([role="main"]), html[${PANEL_MARK}] body {
     padding: 0 !important; margin: 0 !important; gap: 0 !important; border-radius: 0 !important;
