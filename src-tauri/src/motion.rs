@@ -50,9 +50,21 @@ pub fn system_animations() -> bool {
 pub fn next_frame() {
     #[cfg(windows)]
     {
-        // SAFETY: no arguments; the call only waits for the compositor.
-        if unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush() } >= 0 {
-            return;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        // In a remote desktop session DwmFlush can take a hundred milliseconds
+        // or more: it is not a frame clock there, so after one slow wait the
+        // app paces by the clock instead.
+        static SLOW: AtomicBool = AtomicBool::new(false);
+        if !SLOW.load(Ordering::Relaxed) {
+            let started = std::time::Instant::now();
+            // SAFETY: no arguments; the call only waits for the compositor.
+            let ok = unsafe { windows_sys::Win32::Graphics::Dwm::DwmFlush() } >= 0;
+            if started.elapsed() > Duration::from_millis(40) {
+                SLOW.store(true, Ordering::Relaxed);
+            }
+            if ok {
+                return;
+            }
         }
     }
     std::thread::sleep(Duration::from_millis(8));
