@@ -10,6 +10,7 @@ mod mcp;
 mod mcp_stdio;
 mod mcp_tools;
 mod migrate;
+mod motion;
 mod notifications;
 mod prefs;
 mod presence;
@@ -108,6 +109,7 @@ pub fn run() {
             accounts::set_account_muted,
             inbox::list_inbox,
             inbox::open_thread,
+            motion::get_motion,
             inbox::dismiss_head,
             inbox::heads_action,
             mcp::mcp_info,
@@ -120,8 +122,8 @@ pub fn run() {
                 event,
                 WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
             ) {
-                if let Err(error) = shell::resize(window) {
-                    eprintln!("could not resize Messenger views: {error}");
+                if window.label() == "main" {
+                    shell::queue_resize(window.app_handle());
                 }
             }
         })
@@ -176,6 +178,7 @@ pub fn run() {
             );
             shell::apply_layout(app.handle(), show);
             presence::start(app.handle());
+            motion::start(app.handle());
             mcp::sync(app.handle());
             Ok(())
         })

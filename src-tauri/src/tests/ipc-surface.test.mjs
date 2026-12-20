@@ -47,6 +47,7 @@ test('local views receive exactly the commands they use', () => {
     'allow-add-account', 'allow-remove-account',
     'allow-open-account', 'allow-mcp-info', 'allow-mcp-regenerate-token',
     'autostart:allow-enable', 'autostart:allow-disable', 'autostart:allow-is-enabled',
+    'allow-get-motion',
   ]);
   assert.equal(byId('default'), undefined);
   assert.equal(byId('desktop-capability'), undefined);
@@ -59,6 +60,7 @@ test('local views receive exactly the commands they use', () => {
   assert.deepEqual(byId('tabmenu').webviews, ['tabmenu']);
   assert.deepEqual(byId('tabmenu').permissions, [
     'allow-open-account', 'allow-list-accounts', 'allow-add-account', 'allow-close-tab-menu',
+    'allow-get-motion',
   ]);
   for (const permission of ['allow-open-account', 'allow-add-account', 'allow-close-tab', 'allow-open-tab-menu']) {
     assert.ok(byId('titlebar').permissions.includes(permission), permission);
@@ -115,6 +117,7 @@ test('the chat heads get only the inbox commands they use', () => {
   assert.deepEqual(byId('heads').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
     'allow-list-inbox', 'allow-open-thread', 'allow-dismiss-head', 'allow-heads-action',
+    'allow-get-motion',
   ]);
   for (const capability of capabilities) {
     if (capability.identifier === 'heads') continue;

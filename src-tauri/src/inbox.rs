@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -35,9 +35,8 @@ fn heads_width(size: f64) -> f64 {
 }
 /// The window has stopped moving when no move came for this long.
 const HEADS_SETTLE: Duration = Duration::from_millis(180);
-/// How the window glides to its edge.
-const DOCK_STEPS: u32 = 10;
-const DOCK_STEP: Duration = Duration::from_millis(14);
+/// How long the window takes to glide to its edge.
+const GLIDE: Duration = Duration::from_millis(160);
 
 fn yes() -> bool {
     true
@@ -694,9 +693,31 @@ fn work_area_of(
     ))
 }
 
-/// Set while the window glides to its edge, so that its own moves are not
-/// taken for the user dragging it.
-static DOCKING: AtomicBool = AtomicBool::new(false);
+/// Moves of the window until this moment are the app's own, not the user
+/// dragging it.
+static IGNORE_MOVES_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn ignore_moves_for(span: Duration) {
+    if let Ok(mut until) = IGNORE_MOVES_UNTIL.lock() {
+        *until = Some(Instant::now() + span);
+    }
+}
+
+fn moves_ignored() -> bool {
+    IGNORE_MOVES_UNTIL
+        .lock()
+        .is_ok_and(|until| until.is_some_and(|at| Instant::now() < at))
+}
+
+/// Where the glide from `from` to `to` is after `t` (0 to 1) of its time:
+/// fast at first, slowing into the edge.
+fn glide_point(from: (i32, i32), to: (i32, i32), t: f64) -> (i32, i32) {
+    let eased = 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+    (
+        from.0 + (f64::from(to.0 - from.0) * eased).round() as i32,
+        from.1 + (f64::from(to.1 - from.1) * eased).round() as i32,
+    )
+}
 
 /// Puts the heads window against the nearer screen side, inside the screen;
 /// glides there when `animate`, jumps otherwise.
@@ -719,23 +740,29 @@ fn dock_heads(app: &AppHandle, window: &WebviewWindow, animate: bool) {
         let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
         return;
     }
-    DOCKING.store(true, Ordering::Release);
-    for step in 1..=DOCK_STEPS {
-        let t = f64::from(step) / f64::from(DOCK_STEPS);
-        let eased = 1.0 - (1.0 - t).powi(3);
-        let x = from.0 + (f64::from(to.0 - from.0) * eased).round() as i32;
-        let y = from.1 + (f64::from(to.1 - from.1) * eased).round() as i32;
+    if crate::motion::current(app) == crate::prefs::Motion::Reduce {
+        ignore_moves_for(Duration::from_millis(120));
+        let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
+        return;
+    }
+    ignore_moves_for(GLIDE + Duration::from_millis(120));
+    let start = Instant::now();
+    loop {
+        let t = start.elapsed().as_secs_f64() / GLIDE.as_secs_f64();
+        let (x, y) = glide_point(from, to, t);
         let _ = window.set_position(PhysicalPosition::new(x, y));
-        std::thread::sleep(DOCK_STEP);
+        if t >= 1.0 {
+            break;
+        }
+        crate::motion::next_frame();
     }
     let _ = window.set_position(PhysicalPosition::new(to.0, to.1));
-    DOCKING.store(false, Ordering::Release);
 }
 
 /// The heads window moved (dragged, or placed): once it stops it glides to
 /// the nearer screen side, and its place is remembered.
 pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
-    if DOCKING.load(Ordering::Acquire) {
+    if moves_ignored() {
         return;
     }
     let generation = HEADS_MOVES.fetch_add(1, Ordering::AcqRel) + 1;
@@ -826,6 +853,23 @@ mod tests {
             group: false,
             unread: true,
         }
+    }
+
+    #[test]
+    fn the_glide_starts_at_the_start_ends_at_the_end_and_never_overshoots() {
+        assert_eq!(glide_point((0, 100), (200, 100), 0.0), (0, 100));
+        assert_eq!(glide_point((0, 100), (200, 100), 1.0), (200, 100));
+        assert_eq!(glide_point((0, 100), (200, 100), 3.0), (200, 100));
+        let mut last = 0;
+        for step in 0..=20 {
+            let (x, _) = glide_point((0, 0), (200, 0), f64::from(step) / 20.0);
+            assert!((last..=200).contains(&x));
+            last = x;
+        }
+        assert!(
+            glide_point((0, 0), (200, 0), 0.5).0 > 100,
+            "it slows into the edge"
+        );
     }
 
     #[test]

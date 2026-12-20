@@ -3,6 +3,10 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
+/* The app's own animation choice (see lib/motion.ts) decides, not the system query. */
+@custom-variant motion-reduce (&:where([data-motion="reduce"], [data-motion="reduce"] *));
+@custom-variant motion-safe (&:where([data-motion="full"], [data-motion="full"] *));
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -73,6 +77,10 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
+    --motion-fast: 120ms;
+    --motion-base: 180ms;
+    --motion-fade: 80ms;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -154,9 +162,14 @@
   100% { transform: translateY(100%); opacity: 0; }
 }
 /* Reduced motion: the same turn about, as a fade with nothing moving. */
-@media (prefers-reduced-motion: reduce) {
-  .tab-alert-name { animation-name: tab-alert-name-fade; }
-  .tab-alert-message { animation-name: tab-alert-message-fade; }
+html[data-motion="reduce"] .tab-alert-name { animation-name: tab-alert-name-fade; }
+html[data-motion="reduce"] .tab-alert-message { animation-name: tab-alert-message-fade; }
+/* Components that enter or leave with tw-animate-css only fade when motion is reduced. */
+html[data-motion="reduce"] [data-state] {
+  --tw-enter-scale: 1; --tw-exit-scale: 1;
+  --tw-enter-translate-x: 0; --tw-enter-translate-y: 0;
+  --tw-exit-translate-x: 0; --tw-exit-translate-y: 0;
+  animation-duration: var(--motion-fade) !important;
 }
 @keyframes tab-alert-name-fade {
   0%, 42% { opacity: 1; }

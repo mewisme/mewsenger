@@ -35,6 +35,13 @@ Mewsenger: Windows-first Tauri 2 desktop client wrapping Messenger Web (multi-ac
 - Status-bar WebView is only 36px tall: tooltips must be `side="left"`, single line.
 - `.cm/` plans are managed externally; do not edit. `docs/ROADMAP.md` is editable.
 
+## Motion
+- Animation must stay smooth; "off rather than janky": if an effect cannot hold its frame budget, turn it off and say so.
+- Animate only `transform` and `opacity`. Never width, height, top/left or box-shadow.
+- `motion` preference (`prefs.rs`, `motion.rs`): `reduce` or `full`; unset follows Windows "Animation effects". Views read it from `data-motion` on `<html>` (`src/lib/motion.ts`), Messenger pages from `data-mew-motion` (`inject/27-motion.js`). Do not use `prefers-reduced-motion`: an in-app choice must win both ways. Use the `motion-safe:` / `motion-reduce:` Tailwind variants.
+- In `reduce` nothing moves or scales; at most an ~80ms fade (`--motion-fade`). Tokens: `--motion-fast` 120ms, `--motion-base` 180ms, `--ease-out`.
+- Native window motion (chat heads glide) is time-based and paced per frame with `motion::next_frame()`; `reduce` jumps to the end.
+
 ## Important Files
 `src-tauri/src/lib.rs` (setup, plugins, popups), `shell.rs`, `accounts.rs`, `notifications.rs`, `prefs.rs`, `site.rs`, `src-tauri/site.json`, `src-tauri/build.rs`, `src-tauri/tauri.conf.json`, `tauri.release.conf.json` (updater pubkey), `src/ui/app.tsx`, `vitest.config.ts`.
 

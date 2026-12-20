@@ -19,9 +19,10 @@ import { AboutSection } from "@/ui/about-section";
 import { AccountsSection } from "@/ui/accounts-section";
 import { AgentsSection } from "@/ui/agents-section";
 import {
-  HEADS_SIZES, HOTKEYS, TRANSLATE_LANGS,
+  HEADS_SIZES, HOTKEYS, MOTIONS, TRANSLATE_LANGS,
   type BoolPreference, type PreferenceControls, type Preferences, type Theme, type UpdateSchedule,
 } from "@/ui/preferences";
+import { useMotion } from "@/lib/motion";
 import { HeadsRing } from "@/ui/heads-ring";
 import { SettingRow, SwitchRow } from "@/ui/setting-row";
 import { UpdatesSection } from "@/ui/updates-section";
@@ -79,6 +80,7 @@ function languageName(code: string, setting: LanguageSetting): string {
 export function Settings({ version }: { version: string }) {
   const t = useT();
   const [language, setLanguage] = useLanguageSetting();
+  const motionState = useMotion();
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +128,8 @@ export function Settings({ version }: { version: string }) {
     setPreference: (key, value) => save({ [key]: value }, "set_preference", { key, value }),
     setSchedule: (value: UpdateSchedule) =>
       save({ update_schedule: value }, "set_update_schedule", { value }),
-    setChoice: (key, value) => save({ [key]: value }, "set_choice_preference", { key, value }),
+    setChoice: (key, value) =>
+      save({ [key]: key === "motion" && value === "system" ? null : value }, "set_choice_preference", { key, value }),
     setRing: (ring) => save({ heads_ring: ring }, "set_heads_ring", { ring }),
   };
 
@@ -213,6 +216,28 @@ export function Settings({ version }: { version: string }) {
                     ))}
                   </ToggleGroup>
                 </div>
+                <SettingRow id="pref-motion" label={t("general.motion")}
+                  hint={(prefs?.motion ?? null) === null ? t("general.motionSystem") : t("general.motionHint")}>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {prefs?.motion != null && (
+                      <Button type="button" variant="ghost" size="sm"
+                        onClick={() => controls.setChoice("motion", "system")}>
+                        {t("general.motionUseSystem")}
+                      </Button>
+                    )}
+                    <Select value={prefs?.motion ?? motionState?.motion ?? "full"} disabled={prefs === null}
+                      onValueChange={(value) => controls.setChoice("motion", value)}>
+                      <SelectTrigger id="pref-motion" aria-label={t("general.motion")} className="w-36">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {MOTIONS.map((value) => (
+                          <SelectItem key={value} value={value}>{t(`general.motion.${value}`)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </SettingRow>
               </Section>
               <Section title={t("general.window")}>
                 <PrefSwitch controls={controls} pref="close_to_tray" id="pref-close-to-tray" fallback={false}

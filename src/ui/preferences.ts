@@ -7,6 +7,8 @@ export type UpdateSchedule = typeof UPDATE_SCHEDULES[number];
 
 export const HOTKEYS = ["off", "ctrl_shift_m", "ctrl_alt_m", "ctrl_shift_space"] as const;
 export type Hotkey = typeof HOTKEYS[number];
+export const MOTIONS = ["reduce", "full"] as const;
+export type MotionChoice = typeof MOTIONS[number];
 export const HEADS_SIZES = ["small", "medium", "large"] as const;
 export type HeadsSize = typeof HEADS_SIZES[number];
 /** Target languages for translating messages; the same list as LANGS in translate.rs. */
@@ -46,6 +48,8 @@ export interface Preferences {
   chat_heads: boolean;
   heads_size: HeadsSize;
   heads_ring: Ring;
+  /** Null follows the Windows animation setting. */
+  motion: MotionChoice | null;
   close_to_heads: boolean;
   hotkey: Hotkey;
   check_on_start: boolean;
@@ -70,6 +74,6 @@ export interface PreferenceControls {
   setPreference: (key: BoolPreference, value: boolean) => void;
   setSchedule: (value: UpdateSchedule) => void;
   /** Saves a preference that is one of a few named values. */
-  setChoice: (key: "hotkey" | "heads_size" | "translate_to", value: string) => void;
+  setChoice: (key: "hotkey" | "heads_size" | "translate_to" | "motion", value: string) => void;
   setRing: (ring: Ring) => void;
 }

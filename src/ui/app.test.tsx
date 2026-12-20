@@ -180,5 +180,5 @@ test("removes every title bar subscription when it unmounts", async () => {
   const { unmount } = render(<DesktopApp />);
   await waitFor(() => expect(runtime.invoke).toHaveBeenCalledWith("get_update_state"));
   unmount();
-  expect(runtime.unlisten).toHaveBeenCalledTimes(6);
+  expect(runtime.unlisten).toHaveBeenCalledTimes(7);
 });

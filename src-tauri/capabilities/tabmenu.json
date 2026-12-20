@@ -8,6 +8,7 @@
     "allow-open-account",
     "allow-list-accounts",
     "allow-add-account",
-    "allow-close-tab-menu"
+    "allow-close-tab-menu",
+    "allow-get-motion"
   ]
 }

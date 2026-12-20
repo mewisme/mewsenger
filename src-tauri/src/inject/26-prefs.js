@@ -18,6 +18,7 @@ const mewPrefs = (() => {
     doubleClickReply: false,
     translate: false,
     translateTo: 'en',
+    motion: 'full',
     ...(typeof window.__MEW_PREFS === 'object' && window.__MEW_PREFS ? window.__MEW_PREFS : {}),
   };
   const listeners = new Set();

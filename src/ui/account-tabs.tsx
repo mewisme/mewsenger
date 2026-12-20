@@ -307,7 +307,7 @@ export function AccountTabs({ initial }: { initial: TabsView }) {
               className={cn(
                 "@container/tab group/tab relative h-9 w-40 min-w-9 max-w-40 shrink touch-none",
                 selected && "-mb-px h-[calc(2.25rem+1px)]",
-                dragView && !dragging && "transition-transform duration-150",
+                dragView && !dragging && "motion-safe:transition-transform duration-150",
                 dragging && "z-10 shadow-md",
               )}
             >

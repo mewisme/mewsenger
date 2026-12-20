@@ -29,6 +29,7 @@
     "allow-mcp-regenerate-token",
     "autostart:allow-enable",
     "autostart:allow-disable",
-    "autostart:allow-is-enabled"
+    "autostart:allow-is-enabled",
+    "allow-get-motion"
   ]
 }

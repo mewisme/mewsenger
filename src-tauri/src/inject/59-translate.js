@@ -35,7 +35,9 @@ const TR_CSS = `
 .mew-tr[data-state=error]{background:#d93025}
 @keyframes mew-tr-in{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}
 @keyframes mew-tr-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.mew-tr,.mew-tr svg{animation:none;transition:none}}
+html[data-mew-motion=reduce] .mew-tr{animation:none;transition:none}
+html[data-mew-motion=reduce] .mew-tr:hover,html[data-mew-motion=reduce] .mew-tr:active{transform:none}
+html[data-mew-motion=reduce] .mew-tr[data-state=busy] svg{animation-duration:1.6s}
 `;
 const TR_TEXT = {
   en: { translate: 'Translate message', original: 'Show original', selection: 'Translate selection', busy: 'Translating' },

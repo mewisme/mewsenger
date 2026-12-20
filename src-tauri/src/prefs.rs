@@ -173,6 +173,24 @@ impl Ring {
     }
 }
 
+/// How much the app moves; see motion.rs.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Motion {
+    Reduce,
+    Full,
+}
+
+impl Motion {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "reduce" => Some(Self::Reduce),
+            "full" => Some(Self::Full),
+            _ => None,
+        }
+    }
+}
+
 /// Size of the floating chat heads.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -237,6 +255,8 @@ pub struct Prefs {
     pub chat_heads: bool,
     pub heads_size: HeadsSize,
     pub heads_ring: Ring,
+    /// Animations: `None` follows the Windows setting.
+    pub motion: Option<Motion>,
     /// Closing the window leaves chat heads on screen instead of hiding it.
     pub close_to_heads: bool,
     pub hotkey: Hotkey,
@@ -283,6 +303,7 @@ impl Default for Prefs {
             chat_heads: false,
             heads_size: HeadsSize::Medium,
             heads_ring: Ring::default(),
+            motion: None,
             close_to_heads: false,
             hotkey: Hotkey::Off,
             heads_pos: None,
@@ -316,6 +337,7 @@ impl Prefs {
             "doubleClickReply": self.double_click_reply,
             "translate": self.translate,
             "translateTo": self.translate_to.code(),
+            "motion": crate::motion::current_with(self.motion),
         })
         .to_string()
     }
@@ -338,7 +360,7 @@ pub fn current(app: &AppHandle) -> Prefs {
 }
 
 /// Gives every open Messenger page the new choices.
-fn push_to_pages(app: &AppHandle, prefs: &Prefs) {
+pub(crate) fn push_to_pages(app: &AppHandle, prefs: &Prefs) {
     let script = page_script(prefs);
     for (label, webview) in app.webviews() {
         if label.starts_with("messenger-") && crate::accounts::account_of(&label).is_some() {
@@ -426,8 +448,8 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
     Ok(next)
 }
 
-/// Sets a preference that is one of a few named values: "hotkey", "heads_size"
-/// or "translate_to".
+/// Sets a preference that is one of a few named values: "hotkey", "heads_size",
+/// "translate_to" or "motion" ("system" follows Windows).
 pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, String> {
     let state = app.state::<Mutex<Prefs>>();
     let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
@@ -437,6 +459,12 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
         "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
         "translate_to" => {
             next.translate_to = crate::translate::Lang::parse(value).ok_or("unknown language")?
+        }
+        "motion" => {
+            next.motion = match value {
+                "system" => None,
+                other => Some(Motion::parse(other).ok_or("unknown motion")?),
+            }
         }
         _ => return Err("unknown preference".into()),
     }
@@ -457,6 +485,9 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     }
     if key == "translate_to" {
         push_to_pages(app, &next);
+    }
+    if key == "motion" {
+        crate::motion::broadcast(app);
     }
     Ok(next)
 }
@@ -767,7 +798,13 @@ mod tests {
         assert_eq!(value["stayUnseen"], true);
         assert_eq!(value["translate"], false);
         assert_eq!(value["translateTo"], "en");
-        assert_eq!(value.as_object().unwrap().len(), 11);
+        assert_eq!(
+            value["motion"]
+                .as_str()
+                .map(|m| m == "full" || m == "reduce"),
+            Some(true)
+        );
+        assert_eq!(value.as_object().unwrap().len(), 12);
         assert_eq!(value["theme"], "system");
         assert!(page_script(&prefs).starts_with("window.__MEW_PREFS = {"));
     }

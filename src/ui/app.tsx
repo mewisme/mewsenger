@@ -7,8 +7,10 @@ import { parseTabMenu, parseTabs, resolveLocalView } from "@/ui/local-view";
 import { Settings } from "@/ui/settings";
 import { TabMenu } from "@/ui/tab-menu";
 import { Heads } from "@/ui/heads";
+import { useMotion } from "@/lib/motion";
 
 export function DesktopApp() {
+  useMotion();
   const [version, setVersion] = useState("");
   const search = typeof window !== "undefined" ? window.location.search : "";
   const localView = resolveLocalView(

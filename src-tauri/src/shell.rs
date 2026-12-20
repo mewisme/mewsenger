@@ -110,6 +110,30 @@ fn is_remote(label: &str) -> bool {
     label.starts_with("messenger-") && accounts::account_of(label).is_some()
 }
 
+static LAYOUT_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Lays the main window out once per screen refresh, however many size events
+/// a drag of its edge sends in between.
+pub fn queue_resize(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    if LAYOUT_PENDING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        crate::motion::next_frame();
+        let worker = app.clone();
+        let _ = worker.run_on_main_thread(move || {
+            LAYOUT_PENDING.store(false, Ordering::Release);
+            if let Some(window) = app.get_window("main") {
+                if let Err(error) = resize(&window) {
+                    eprintln!("could not resize Messenger views: {error}");
+                }
+            }
+        });
+    });
+}
+
 /// Lays the main window's views out: the shown account's page fills the body,
 /// the other open pages wait off screen so they keep running.
 pub fn resize(window: &Window) -> tauri::Result<()> {

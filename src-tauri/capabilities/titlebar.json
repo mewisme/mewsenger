@@ -26,6 +26,7 @@
     "allow-reveal-last-download",
     "allow-get-update-state",
     "allow-check-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-get-motion"
   ]
 }

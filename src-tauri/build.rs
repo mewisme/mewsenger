@@ -59,6 +59,7 @@ fn main() {
             "tab_shortcut",
             "open_tab_menu",
             "close_tab_menu",
+            "get_motion",
             "list_inbox",
             "open_thread",
             "dismiss_head",

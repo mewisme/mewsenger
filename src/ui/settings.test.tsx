@@ -108,6 +108,23 @@ test("the theme choice saves through its own command", async () => {
   await waitFor(() => expect(dark().getAttribute("aria-checked")).toBe("true"));
 });
 
+test("the animation choice saves, and can go back to following Windows", async () => {
+  mock.invoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
+    if (command === "get_preferences") return Promise.resolve(savedPrefs({ motion: null }));
+    if (command === "get_motion") return Promise.resolve({ motion: "full", follows_system: true });
+    return Promise.resolve(savedPrefs({ motion: args?.value === "system" ? null : args?.value }));
+  });
+  const user = userEvent.setup();
+  render(<Settings version="0.1.14" />);
+  expect(screen.queryByRole("button", { name: "Use Windows setting" })).toBeNull();
+  await waitFor(() => expect((screen.getByRole("combobox", { name: "Animations" }) as HTMLButtonElement).disabled).toBe(false));
+  await user.click(screen.getByRole("combobox", { name: "Animations" }));
+  await user.click(await screen.findByRole("option", { name: "Reduced" }));
+  expect(mock.invoke).toHaveBeenCalledWith("set_choice_preference", { key: "motion", value: "reduce" });
+  await user.click(await screen.findByRole("button", { name: "Use Windows setting" }));
+  expect(mock.invoke).toHaveBeenCalledWith("set_choice_preference", { key: "motion", value: "system" });
+});
+
 test("toggling saves the exact key and value", async () => {
   mock.invoke.mockImplementation((command: string) =>
     command === "get_preferences"
