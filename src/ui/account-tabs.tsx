@@ -6,14 +6,18 @@ import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useT } from "@/i18n";
 import { AccountAvatar, accountLabel } from "@/ui/account-avatar";
+import { isRing, tabRingStyle } from "@/ui/inbox";
 import type { AccountRef, TabsView } from "@/ui/local-view";
+import type { Ring } from "@/ui/preferences";
 
 interface TabAlert {
   title: string;
   body: string;
+  /** The look of the chat heads' ring, which the tab borrows. */
+  ring: Ring | null;
 }
 
-function isTabAlert(value: unknown): value is TabAlert & { account: string } {
+function isTabAlert(value: unknown): value is Omit<TabAlert, "ring"> & { account: string; ring?: unknown } {
   const payload = value as Record<string, unknown> | null;
   return typeof payload === "object" && payload !== null && typeof payload.account === "string" &&
     typeof payload.title === "string" && typeof payload.body === "string";
@@ -142,7 +146,10 @@ export function AccountTabs({ initial }: { initial: TabsView }) {
       }
     });
     subscribe("tab-alert", (payload) => {
-      if (isTabAlert(payload)) setAlerts((current) => ({ ...current, [payload.account]: { title: payload.title, body: payload.body } }));
+      if (isTabAlert(payload)) {
+        const ring = isRing(payload.ring) ? payload.ring : null;
+        setAlerts((current) => ({ ...current, [payload.account]: { title: payload.title, body: payload.body, ring } }));
+      }
     });
     // The address of the title bar carries only what it was opened with.
     if (isTauri()) void invoke<unknown>("list_accounts").then((config) => {
@@ -333,8 +340,10 @@ export function AccountTabs({ initial }: { initial: TabsView }) {
                     : "text-muted-foreground hover:bg-muted",
                 )}
               >
-                <AccountAvatar account={account}
-                  className={cn("size-5", alert && "animate-pulse ring-2 ring-primary")} />
+                <span className={cn("inline-flex size-5 shrink-0 rounded-full", alert && "motion-safe:animate-pulse")}
+                  style={alert ? tabRingStyle(alert.ring) : undefined}>
+                  <AccountAvatar account={account} className="size-full" />
+                </span>
                 {alert ? (
                   <span className="tab-alert relative h-5 min-w-0 flex-1 overflow-hidden text-left @max-[71px]/tab:hidden">
                     <span className="tab-alert-name">{accountLabel(account, t)}</span>

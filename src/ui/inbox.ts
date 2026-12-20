@@ -101,6 +101,24 @@ export function accountHue(account: string): number {
   return hash;
 }
 
+/** Whether a value from the app is a complete ring. */
+export function isRing(value: unknown): value is Ring {
+  if (typeof value !== "object" || value === null) return false;
+  const ring = value as Record<string, unknown>;
+  return typeof ring.enabled === "boolean" && typeof ring.width === "number" &&
+    typeof ring.angle === "number" && typeof ring.count === "number" &&
+    Array.isArray(ring.colors) && ring.colors.length === 3 &&
+    ring.colors.every((c) => Array.isArray(c) && c.length === 3 && c.every((v) => typeof v === "number"));
+}
+
+/** The ring as a thin border around a tab's picture: a gradient behind padding of one or two pixels. */
+export function tabRingStyle(ring: Ring | null): { background: string; padding: number } | undefined {
+  if (ring === null) return undefined;
+  const background = ringBackground(ring);
+  if (background === null) return undefined;
+  return { background, padding: Math.min(2, Math.max(1, Math.round(ring.width / 2))) };
+}
+
 /** CSS background of the ring: a solid colour, or colours blended along the chosen angle; null when there is no ring. */
 export function ringBackground(ring: Ring): string | null {
   if (!ring.enabled || ring.width <= 0) return null;

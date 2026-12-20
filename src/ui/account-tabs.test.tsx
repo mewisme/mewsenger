@@ -239,3 +239,19 @@ test("clicking the tab that is already shown does nothing, so the page does not 
   fireEvent.click(screen.getByRole("tab", { name: "Home" }));
   expect(runtime.invoke).toHaveBeenCalledWith("open_account", { id: "a1" });
 });
+
+test("a tab alert borrows the chat heads' ring, thin, and stays plain when the ring is off", async () => {
+  render(<AccountTabs initial={{ ...VIEW, accounts: VIEW.accounts.map((a) => ({ ...a })) }} />);
+  const alerted = runtime.listen.mock.calls.find(([name]) => name === "tab-alert")![1] as
+    (event: { payload: unknown }) => void;
+  const ring = { enabled: true, width: 3, angle: 135, count: 2, colors: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] };
+  act(() => alerted({ payload: { account: "a2", title: "Alice", body: "hi", ring } }));
+  const wrapper = screen.getByRole("tab", { name: "Work: new message" }).querySelector("span.rounded-full") as HTMLElement;
+  expect(wrapper.style.background).toContain("linear-gradient");
+  expect(wrapper.style.padding).toBe("2px");
+
+  act(() => alerted({ payload: { account: "a3", title: "Bo", body: "yo", ring: { ...ring, enabled: false } } }));
+  const plain = screen.getByRole("tab", { name: "Spare: new message" }).querySelector("span.rounded-full") as HTMLElement;
+  expect(plain.style.background).toBe("");
+  expect(plain.className).toContain("motion-safe:animate-pulse");
+});

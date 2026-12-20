@@ -209,7 +209,12 @@ fn window_in_use(app: &AppHandle) -> bool {
 fn alert_tab(app: &AppHandle, account: &str, title: &str, body: &str) {
     let _ = app.emit_filter(
         "tab-alert",
-        serde_json::json!({ "account": account, "title": title, "body": body }),
+        serde_json::json!({
+            "account": account,
+            "title": title,
+            "body": body,
+            "ring": crate::prefs::current(app).heads_ring,
+        }),
         |target| {
             matches!(target, tauri::EventTarget::Webview { label }
                 if label.starts_with("titlebar-"))
