@@ -387,6 +387,10 @@ pub enum MessageEvent {
     PanelView {
         list: bool,
     },
+    /// A dialog is open in the page of the chat panel.
+    PanelDialog {
+        open: bool,
+    },
     Inbox {
         items: Vec<crate::inbox::Item>,
         /// The newest chats, read or not; older pages do not send it.
@@ -738,6 +742,9 @@ pub fn notification_event(
                     group,
                 },
             )?;
+        }
+        MessageEvent::PanelDialog { open } => {
+            crate::panel::dialog(&app, &account, open);
         }
         MessageEvent::PanelView { list } => {
             crate::panel::show_list(&app, &account, list);

@@ -349,6 +349,23 @@ pub fn follow(app: &AppHandle, account: &str, thread: &str, title: &str) {
     }
 }
 
+/// A dialog opened or closed in the panel's page. Dialogs are fixed to the page's
+/// height, so while one is open the page ends where the panel does.
+pub fn dialog(app: &AppHandle, account: &str, open: bool) {
+    match open_chat() {
+        Some((a, _)) if a == account => {}
+        _ => return,
+    }
+    let Some(webview) = app.get_webview(&accounts::remote_label(account)) else {
+        return;
+    };
+    let overhang = if open { 0.0 } else { PAGE_OVERHANG };
+    let _ = webview.set_bounds(tauri::Rect {
+        position: LogicalPosition::new(0.0, BAR_H).into(),
+        size: LogicalSize::new(PANEL_W, PANEL_H - BAR_H + overhang).into(),
+    });
+}
+
 /// The page in the panel shows its chat list (the back arrow) or a chat again:
 /// the bar says the app's name for the list, the chat's name for a chat.
 pub fn show_list(app: &AppHandle, account: &str, list: bool) {

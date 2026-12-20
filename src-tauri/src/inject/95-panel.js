@@ -26,8 +26,19 @@ let panelStyled = false;
 // The panel's bar names the chat, or the app while the chat list shows (the
 // back arrow); the app is told when the page switches between the two.
 let panelListShown = null;
+// A dialog is fixed to the page's own height, which is taller than the panel
+// (see PAGE_OVERHANG in panel.rs): while one is open the app trims the page.
+let panelDialogShown = null;
+const reportPanelDialog = () => {
+  const open = [...document.querySelectorAll('[role="dialog"]')]
+    .some((d) => d.getBoundingClientRect().height > 100);
+  if (open === panelDialogShown) return;
+  panelDialogShown = open;
+  send({ kind: 'panel_dialog', open });
+};
 const reportPanelView = () => {
   if (!document.documentElement.hasAttribute(PANEL_MARK)) return;
+  reportPanelDialog();
   const list = [...document.querySelectorAll('[role="navigation"]')]
     .some((nav) => nav.getBoundingClientRect().width > 200);
   if (list === panelListShown) return;
@@ -38,6 +49,7 @@ let panelViewTimer = null;
 window.__mewSetPanel = (on) => {
   clearInterval(panelViewTimer);
   panelListShown = null;
+  panelDialogShown = null;
   panelViewTimer = on === true ? setInterval(reportPanelView, 400) : null;
   try {
     withRoot((root) => {
