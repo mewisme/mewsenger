@@ -17,7 +17,21 @@ const PANEL_CSS = `
   }
 `;
 let panelStyled = false;
-window.__mewSetPanel = (on) => {
+// Messenger's narrow layout has a back arrow to the chat list, which the
+// panel has no room for: the panel stays on its chat.
+let panelChat = null;
+let panelGuard = null;
+const keepPanelChat = () => {
+  if (!panelChat) return;
+  const wanted = new URL(panelChat).pathname;
+  if (location.pathname !== wanted && typeof window.__mewOpenThread === 'function') {
+    window.__mewOpenThread(panelChat);
+  }
+};
+window.__mewSetPanel = (on, chatUrl) => {
+  panelChat = on === true && typeof chatUrl === 'string' ? chatUrl : null;
+  clearInterval(panelGuard);
+  panelGuard = panelChat ? setInterval(keepPanelChat, 150) : null;
   try {
     withRoot((root) => {
       if (!panelStyled) {
