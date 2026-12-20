@@ -21,9 +21,6 @@ const PANEL_W: f64 = 380.0;
 /// The bar (32) plus a 640 tall Messenger page.
 const PANEL_H: f64 = 672.0;
 const BAR_H: f64 = 32.0;
-/// Messenger keeps 32 px at the bottom of its viewport empty; the page is made
-/// that much taller than the panel, so the empty strip falls outside it.
-const PAGE_OVERHANG: f64 = 32.0;
 const PANEL_GAP: f64 = 8.0;
 
 /// The chat in the panel (account, thread).
@@ -249,7 +246,7 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
     // set_size alone would put that wrong position back.
     let _ = webview.set_bounds(tauri::Rect {
         position: LogicalPosition::new(0.0, BAR_H).into(),
-        size: LogicalSize::new(PANEL_W, PANEL_H - BAR_H + PAGE_OVERHANG).into(),
+        size: LogicalSize::new(PANEL_W, PANEL_H - BAR_H).into(),
     });
     let _ = webview.eval("window.__mewSetPanel && window.__mewSetPanel(true)");
     desktop::navigate_thread(app, account, &url);
