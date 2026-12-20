@@ -383,6 +383,10 @@ pub enum MessageEvent {
         picture: Option<String>,
         group: bool,
     },
+    /// Whether the page in the chat panel shows its chat list (the back arrow).
+    PanelView {
+        list: bool,
+    },
     Inbox {
         items: Vec<crate::inbox::Item>,
         /// The newest chats, read or not; older pages do not send it.
@@ -734,6 +738,9 @@ pub fn notification_event(
                     group,
                 },
             )?;
+        }
+        MessageEvent::PanelView { list } => {
+            crate::panel::show_list(&app, &account, list);
         }
         MessageEvent::Inbox { items, recent } => {
             crate::inbox::update(&app, &account, items, recent)?;

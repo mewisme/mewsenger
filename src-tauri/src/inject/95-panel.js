@@ -19,7 +19,22 @@ const PANEL_CSS = `
   html[${PANEL_MARK}] [role="navigation"] { margin-left: 0 !important; border-radius: 0 !important; }
 `;
 let panelStyled = false;
+// The panel's bar names the chat, or the app while the chat list shows (the
+// back arrow); the app is told when the page switches between the two.
+let panelListShown = null;
+const reportPanelView = () => {
+  if (!document.documentElement.hasAttribute(PANEL_MARK)) return;
+  const list = [...document.querySelectorAll('[role="navigation"]')]
+    .some((nav) => nav.getBoundingClientRect().width > 200);
+  if (list === panelListShown) return;
+  panelListShown = list;
+  send({ kind: 'panel_view', list });
+};
+let panelViewTimer = null;
 window.__mewSetPanel = (on) => {
+  clearInterval(panelViewTimer);
+  panelListShown = null;
+  panelViewTimer = on === true ? setInterval(reportPanelView, 400) : null;
   try {
     withRoot((root) => {
       if (!panelStyled) {

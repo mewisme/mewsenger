@@ -349,6 +349,31 @@ pub fn follow(app: &AppHandle, account: &str, thread: &str, title: &str) {
     }
 }
 
+/// The page in the panel shows its chat list (the back arrow) or a chat again:
+/// the bar says the app's name for the list, the chat's name for a chat.
+pub fn show_list(app: &AppHandle, account: &str, list: bool) {
+    let Some((open_account, thread)) = open_chat() else {
+        return;
+    };
+    if open_account != account {
+        return;
+    }
+    let title = if list {
+        "Mewsenger".to_string()
+    } else {
+        inbox::chat_title(app, account, &thread).unwrap_or_default()
+    };
+    let _ = app.emit_to(
+        PANEL_BAR,
+        "panel-changed",
+        Changed {
+            account,
+            thread: &thread,
+            title: &title,
+        },
+    );
+}
+
 /// The account's tab closed or the account was removed.
 pub fn account_gone(app: &AppHandle, account: &str) {
     if open_chat().is_some_and(|(a, _)| a == account) {
