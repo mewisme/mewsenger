@@ -225,6 +225,10 @@ pub struct Prefs {
     pub read_ahead: bool,
     /// Double-click empty space in a message to reply to it.
     pub double_click_reply: bool,
+    /// Offer to translate message text with Google Translate; the text is
+    /// sent to Google.
+    pub translate: bool,
+    pub translate_to: crate::translate::Lang,
     /// Let unused tabs, or the whole app when minimized or in the background, give memory back.
     pub trim_idle_memory: bool,
     /// Closing the main window hides it to the tray instead of quitting.
@@ -272,6 +276,8 @@ impl Default for Prefs {
             auto_recover: true,
             read_ahead: false,
             double_click_reply: false,
+            translate: false,
+            translate_to: crate::translate::Lang::default(),
             trim_idle_memory: true,
             close_to_tray: false,
             chat_heads: false,
@@ -308,6 +314,8 @@ impl Prefs {
             "autoRecover": self.auto_recover,
             "readAhead": self.read_ahead,
             "doubleClickReply": self.double_click_reply,
+            "translate": self.translate,
+            "translateTo": self.translate_to.code(),
         })
         .to_string()
     }
@@ -375,6 +383,7 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "auto_recover" => prefs.auto_recover = value,
         "read_ahead" => prefs.read_ahead = value,
         "double_click_reply" => prefs.double_click_reply = value,
+        "translate" => prefs.translate = value,
         "trim_idle_memory" => prefs.trim_idle_memory = value,
         "close_to_tray" => prefs.close_to_tray = value,
         "chat_heads" => prefs.chat_heads = value,
@@ -417,7 +426,8 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
     Ok(next)
 }
 
-/// Sets a preference that is one of a few named values: "hotkey" or "heads_size".
+/// Sets a preference that is one of a few named values: "hotkey", "heads_size"
+/// or "translate_to".
 pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, String> {
     let state = app.state::<Mutex<Prefs>>();
     let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
@@ -425,6 +435,9 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     match key {
         "hotkey" => next.hotkey = Hotkey::parse(value).ok_or("unknown shortcut")?,
         "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
+        "translate_to" => {
+            next.translate_to = crate::translate::Lang::parse(value).ok_or("unknown language")?
+        }
         _ => return Err("unknown preference".into()),
     }
     // A key another program holds is refused before anything is saved.
@@ -441,6 +454,9 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
     crate::mcp::publish(crate::mcp::Event::Preferences);
     if key == "heads_size" {
         crate::inbox::changed(app);
+    }
+    if key == "translate_to" {
+        push_to_pages(app, &next);
     }
     Ok(next)
 }
@@ -749,7 +765,9 @@ mod tests {
         assert_eq!(value["autoRecover"], true);
         assert_eq!(value["readAhead"], false);
         assert_eq!(value["stayUnseen"], true);
-        assert_eq!(value.as_object().unwrap().len(), 9);
+        assert_eq!(value["translate"], false);
+        assert_eq!(value["translateTo"], "en");
+        assert_eq!(value.as_object().unwrap().len(), 11);
         assert_eq!(value["theme"], "system");
         assert!(page_script(&prefs).starts_with("window.__MEW_PREFS = {"));
     }

@@ -19,7 +19,7 @@ import { AboutSection } from "@/ui/about-section";
 import { AccountsSection } from "@/ui/accounts-section";
 import { AgentsSection } from "@/ui/agents-section";
 import {
-  HEADS_SIZES, HOTKEYS,
+  HEADS_SIZES, HOTKEYS, TRANSLATE_LANGS,
   type BoolPreference, type PreferenceControls, type Preferences, type Theme, type UpdateSchedule,
 } from "@/ui/preferences";
 import { HeadsRing } from "@/ui/heads-ring";
@@ -65,6 +65,15 @@ function PrefSwitch({ pref, id, label, hint, fallback, controls }: {
       disabled={controls.prefs === null}
       onChange={(value) => controls.setPreference(pref, value)} />
   );
+}
+
+/** A language's name in the language of the interface (the system's when that is "system"). */
+function languageName(code: string, setting: LanguageSetting): string {
+  try {
+    return new Intl.DisplayNames(setting === "system" ? undefined : setting, { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 export function Settings({ version }: { version: string }) {
@@ -247,6 +256,21 @@ export function Settings({ version }: { version: string }) {
                   label={t("general.spellCheck")} hint={t("general.spellCheckHint")} />
                 <PrefSwitch controls={controls} pref="double_click_reply" id="pref-double-click-reply" fallback={false}
                   label={t("general.doubleClickReply")} hint={t("general.doubleClickReplyHint")} />
+                <PrefSwitch controls={controls} pref="translate" id="pref-translate" fallback={false}
+                  label={t("general.translate")} hint={t("general.translateHint")} />
+                <SettingRow id="pref-translate-to" label={t("general.translateTo")} hint={t("general.translateToHint")}>
+                  <Select value={prefs?.translate_to ?? "en"} disabled={!prefs?.translate}
+                    onValueChange={(value) => controls.setChoice("translate_to", value)}>
+                    <SelectTrigger id="pref-translate-to" aria-label={t("general.translateTo")} className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TRANSLATE_LANGS.map((value) => (
+                        <SelectItem key={value} value={value}>{languageName(value, language)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
                 <PrefSwitch controls={controls} pref="read_ahead" id="pref-read-ahead" fallback={false}
                   label={t("general.readAhead")} hint={t("general.readAheadHint")} />
                 <PrefSwitch controls={controls} pref="auto_recover" id="pref-auto-recover" fallback

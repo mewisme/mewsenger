@@ -9,6 +9,12 @@ export const HOTKEYS = ["off", "ctrl_shift_m", "ctrl_alt_m", "ctrl_shift_space"]
 export type Hotkey = typeof HOTKEYS[number];
 export const HEADS_SIZES = ["small", "medium", "large"] as const;
 export type HeadsSize = typeof HEADS_SIZES[number];
+/** Target languages for translating messages; the same list as LANGS in translate.rs. */
+export const TRANSLATE_LANGS = [
+  "en", "vi", "es", "fr", "de", "it", "pt", "ru", "ja", "ko", "zh-CN", "zh-TW", "th", "id",
+  "ar", "hi", "tr", "nl", "pl", "uk",
+] as const;
+export type TranslateLang = typeof TRANSLATE_LANGS[number];
 
 /** The ring around each chat head: one to three colours blended along an angle. */
 export interface Ring {
@@ -33,6 +39,8 @@ export interface Preferences {
   auto_recover: boolean;
   read_ahead: boolean;
   double_click_reply: boolean;
+  translate: boolean;
+  translate_to: TranslateLang;
   trim_idle_memory: boolean;
   close_to_tray: boolean;
   chat_heads: boolean;
@@ -62,6 +70,6 @@ export interface PreferenceControls {
   setPreference: (key: BoolPreference, value: boolean) => void;
   setSchedule: (value: UpdateSchedule) => void;
   /** Saves a preference that is one of a few named values. */
-  setChoice: (key: "hotkey" | "heads_size", value: string) => void;
+  setChoice: (key: "hotkey" | "heads_size" | "translate_to", value: string) => void;
   setRing: (ring: Ring) => void;
 }

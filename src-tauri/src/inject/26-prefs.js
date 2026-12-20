@@ -16,6 +16,8 @@ const mewPrefs = (() => {
     autoRecover: true,
     readAhead: false,
     doubleClickReply: false,
+    translate: false,
+    translateTo: 'en',
     ...(typeof window.__MEW_PREFS === 'object' && window.__MEW_PREFS ? window.__MEW_PREFS : {}),
   };
   const listeners = new Set();

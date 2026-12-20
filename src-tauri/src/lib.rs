@@ -16,6 +16,7 @@ mod presence;
 mod shell;
 mod site;
 mod toast;
+mod translate;
 mod updater;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -110,7 +111,8 @@ pub fn run() {
             inbox::dismiss_head,
             inbox::heads_action,
             mcp::mcp_info,
-            mcp::mcp_regenerate_token
+            mcp::mcp_regenerate_token,
+            translate::translate_text
         ])
         .on_window_event(|window, event| {
             desktop::on_window_event(window, event);

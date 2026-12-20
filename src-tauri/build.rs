@@ -65,6 +65,7 @@ fn main() {
             "heads_action",
             "mcp_info",
             "mcp_regenerate_token",
+            "translate_text",
         ]),
     ))
     .expect("could not prepare Tauri application");

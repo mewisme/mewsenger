@@ -279,7 +279,7 @@ test('only the scoped Messenger command is granted to remote content', () => {
   assert.equal(settings.local, false);
   assert.deepEqual(settings.webviews, ['messenger-*']);
   assert.equal(settings.windows, undefined);
-  assert.deepEqual(settings.permissions, ['allow-notification-event']);
+  assert.deepEqual(settings.permissions, ['allow-notification-event', 'allow-translate-text']);
   assert.deepEqual(
     [...settings.remote.urls].sort(),
     site.app_hosts.map((host) => `https://${host}/*`).sort(),

@@ -23,7 +23,7 @@ test('only the remote Messenger view is reachable from a web origin', () => {
 });
 
 test('the remote view can only send bounded notification events', () => {
-  assert.deepEqual(byId('messenger-notifications').permissions, ['allow-notification-event']);
+  assert.deepEqual(byId('messenger-notifications').permissions, ['allow-notification-event', 'allow-translate-text']);
 });
 
 test('no capability hands the default core permission set to Messenger or popups', () => {
