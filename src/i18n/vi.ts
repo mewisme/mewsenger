@@ -239,6 +239,8 @@ export const vi: Record<MessageKey, string> = {
   "general.headsBubble.off": "Tắt",
   "general.headsPanelCloseOnBlur": "Đóng panel chat khi bấm ra ngoài",
   "general.headsPanelCloseOnBlurHint": "Nếu tắt, panel ở lại cho đến khi bạn đóng.",
+  "general.restoreLastView": "Khởi động lại như lần trước",
+  "general.restoreLastViewHint": "Mở lại cửa sổ, chat heads hoặc chỉ khay hệ thống, theo trạng thái cuối cùng, kể cả khi Windows khởi động.",
   "panel.expand": "Mở trong cửa sổ đầy đủ",
   "panel.close": "Đóng",
   "general.headsSize": "Cỡ bong bóng chat",

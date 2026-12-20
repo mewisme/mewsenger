@@ -286,6 +286,8 @@ pub struct Prefs {
     pub close_to_heads: bool,
     /// The chat panel closes when the user clicks elsewhere.
     pub heads_panel_close_on_blur: bool,
+    /// A start comes back to where the app was left: window, chat heads or tray.
+    pub restore_last_view: bool,
     pub hotkey: Hotkey,
     /// Where the chat heads were left (physical pixels); not a setting.
     pub heads_pos: Option<(i32, i32)>,
@@ -334,6 +336,7 @@ impl Default for Prefs {
             motion: None,
             close_to_heads: false,
             heads_panel_close_on_blur: false,
+            restore_last_view: false,
             hotkey: Hotkey::Off,
             heads_pos: None,
             check_on_start: true,
@@ -440,6 +443,7 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "chat_heads" => prefs.chat_heads = value,
         "close_to_heads" => prefs.close_to_heads = value,
         "heads_panel_close_on_blur" => prefs.heads_panel_close_on_blur = value,
+        "restore_last_view" => prefs.restore_last_view = value,
         "check_on_start" => prefs.check_on_start = value,
         "auto_install" => prefs.auto_install = value,
         "mcp_read" => prefs.mcp_read = value,

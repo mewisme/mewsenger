@@ -11,7 +11,7 @@ const PANEL_CSS = `
   }
   /* The page is taller than the panel (see PAGE_OVERHANG in panel.rs): dialogs are fixed to the
      viewport, so the root box becomes their frame and they end where the panel does. */
-  html[${PANEL_MARK}] { height: calc(100vh - 32px) !important; transform: translateZ(0); }
+  html[${PANEL_MARK}] body { height: calc(100vh - 32px) !important; transform: translateZ(0); }
   /* The conversation fills the panel: no margin or card edge around it. */
   html[${PANEL_MARK}] :has([role="main"]), html[${PANEL_MARK}] body {
     padding: 0 !important; margin: 0 !important; gap: 0 !important; border-radius: 0 !important;

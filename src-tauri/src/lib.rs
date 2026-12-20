@@ -16,6 +16,7 @@ mod notifications;
 mod panel;
 mod prefs;
 mod presence;
+mod resume;
 mod shell;
 mod site;
 mod toast;
@@ -175,12 +176,23 @@ pub fn run() {
             }
             // WebView2 child creation can deadlock from Tauri's synchronous setup
             // and event callbacks; the layout is mounted from a worker.
-            let start_hidden = std::env::args().any(|arg| arg == "--minimized");
-            let show = shell::should_show_on_start(
-                start_hidden,
-                desktop::TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed),
-            );
+            let tray = desktop::TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
+            let started_hidden = std::env::args().any(|arg| arg == "--minimized");
+            let left = prefs::current(app.handle())
+                .restore_last_view
+                .then(|| resume::saved(app.handle()))
+                .flatten();
+            let show = match left {
+                Some(resume::Last::Window) => true,
+                // The heads are the way back in; the tray needs to exist for the last one.
+                Some(resume::Last::Heads) => false,
+                Some(resume::Last::Tray) => shell::should_show_on_start(true, tray),
+                None => shell::should_show_on_start(started_hidden, tray),
+            };
             shell::apply_layout(app.handle(), show);
+            if left == Some(resume::Last::Heads) {
+                inbox::enter_heads_mode(app.handle());
+            }
             presence::start(app.handle());
             motion::start(app.handle());
             mcp::sync(app.handle());

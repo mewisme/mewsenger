@@ -237,6 +237,8 @@ export const en = {
   "general.headsBubble.off": "Off",
   "general.headsPanelCloseOnBlur": "Close the chat panel when clicking elsewhere",
   "general.headsPanelCloseOnBlurHint": "Otherwise it stays until you close it.",
+  "general.restoreLastView": "Start where you left off",
+  "general.restoreLastViewHint": "Reopen the window, the chat heads or only the tray, whatever the last state was, including after Windows startup.",
   "panel.expand": "Open in full window",
   "panel.close": "Close",
   "general.headsSize": "Chat head size",

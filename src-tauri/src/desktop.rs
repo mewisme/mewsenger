@@ -110,6 +110,7 @@ pub(crate) fn show_main(app: &AppHandle) {
     // The chat panel holds one account's page; it goes back first.
     crate::panel::close(app);
     crate::inbox::heads_mode_off();
+    crate::resume::remember(app, crate::resume::Last::Window);
     if let Some(window) = app.get_window(MAIN) {
         show_window(&window);
     }
@@ -275,6 +276,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         if TRAY_AVAILABLE.load(Ordering::Relaxed) && crate::prefs::current(app).close_to_tray {
             api.prevent_close();
             let _ = window.hide();
+            crate::resume::remember(app, crate::resume::Last::Tray);
             crate::inbox::sync_heads(app);
         } else {
             // Settings or a popup may still be open; closing the main window

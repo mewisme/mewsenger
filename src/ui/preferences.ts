@@ -55,6 +55,7 @@ export interface Preferences {
   motion: MotionChoice | null;
   close_to_heads: boolean;
   heads_panel_close_on_blur: boolean;
+  restore_last_view: boolean;
   hotkey: Hotkey;
   check_on_start: boolean;
   auto_install: boolean;
