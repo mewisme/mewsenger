@@ -5,6 +5,10 @@ const PANEL_CSS = `
   html[${PANEL_MARK}] [data-mew-list],
   html[${PANEL_MARK}] [data-mew-chat-row] > :nth-child(2),
   html[${PANEL_MARK}] .mew-pane-edge { display: none !important; }
+  /* The conversation fills the panel: no margin or card edge around it. */
+  html[${PANEL_MARK}] :has(> [role="main"]), html[${PANEL_MARK}] :has(> * > [role="main"]),
+  html[${PANEL_MARK}] body { padding: 0 !important; margin: 0 !important; gap: 0 !important; }
+  html[${PANEL_MARK}] [role="main"] { margin: 0 !important; border-radius: 0 !important; max-width: none !important; }
 `;
 let panelStyled = false;
 window.__mewSetPanel = (on) => {

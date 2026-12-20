@@ -201,6 +201,7 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
         inbox::changed(app);
         return;
     }
+    wait_gone(app);
     let window = match app.get_window(PANEL) {
         Some(window) => window,
         None => match tauri::window::WindowBuilder::new(app, PANEL)
@@ -297,8 +298,24 @@ pub fn close(app: &AppHandle) {
     if let Some(window) = app.get_window(PANEL) {
         let _ = window.destroy();
     }
+    wait_gone(app);
     inbox::changed(app);
 }
+
+/// Destroying a window is asynchronous: a new panel made under the same label
+/// before the old one is gone would be moved into a window that is closing.
+fn wait_gone(app: &AppHandle) {
+    for _ in 0..40 {
+        if app.get_window(PANEL).is_none() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Opens and closes one at a time: a second click while the first is still
+/// moving the page would otherwise race it.
+static BUSY: Mutex<()> = Mutex::new(());
 
 /// The account's tab closed or the account was removed.
 pub fn account_gone(app: &AppHandle, account: &str) {
@@ -335,7 +352,10 @@ pub fn open_panel(
         return Err("invalid conversation id".into());
     }
     // Creating a window and moving a page must not block the event loop.
-    std::thread::spawn(move || open(&app, &account, &thread));
+    std::thread::spawn(move || {
+        let _one_at_a_time = BUSY.lock();
+        open(&app, &account, &thread);
+    });
     Ok(())
 }
 
@@ -347,10 +367,16 @@ pub fn panel_action(webview: tauri::Webview, app: AppHandle, action: String) -> 
     }
     match action.as_str() {
         "close" => {
-            std::thread::spawn(move || close(&app));
+            std::thread::spawn(move || {
+                let _one_at_a_time = BUSY.lock();
+                close(&app);
+            });
         }
         "expand" => {
-            std::thread::spawn(move || expand(&app));
+            std::thread::spawn(move || {
+                let _one_at_a_time = BUSY.lock();
+                expand(&app);
+            });
         }
         _ => return Err("unknown action".into()),
     }
