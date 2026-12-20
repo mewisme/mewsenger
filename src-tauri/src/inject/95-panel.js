@@ -20,9 +20,9 @@ const PANEL_CSS = `
     min-width: 0 !important; max-width: none !important;
   }
   html[${PANEL_MARK}] [role="main"] { margin: 0 !important; border-radius: 0 !important; max-width: none !important; min-width: 0 !important; }
-  /* Measured: the card is the 7th level below main, 16px in from the left and inset top and bottom, rounded. */
+  /* Measured: the card is the 7th level below main, 16px in from the left, rounded. */
   html[${PANEL_MARK}] [role="main"] > * > * > * > * > * > * > * {
-    margin: 0 !important; border-radius: 0 !important;
+    margin-left: 0 !important; margin-right: 0 !important; border-radius: 0 !important;
   }
   /* Measured: the chat list the back arrow opens is a card 16px in from the left, rounded. */
   html[${PANEL_MARK}] [role="navigation"] { margin-left: 0 !important; border-radius: 0 !important; }
