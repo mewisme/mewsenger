@@ -320,6 +320,35 @@ fn wait_gone(app: &AppHandle) {
 /// moving the page would otherwise race it.
 static BUSY: Mutex<()> = Mutex::new(());
 
+/// The page in the panel opened another chat (from its own list): the panel
+/// and its head now stand for that chat.
+pub fn follow(app: &AppHandle, account: &str, thread: &str, title: &str) {
+    let changed = {
+        let Ok(mut open) = OPEN.lock() else {
+            return;
+        };
+        match open.as_mut() {
+            Some((a, t)) if a == account && t != thread => {
+                *t = thread.to_string();
+                true
+            }
+            _ => false,
+        }
+    };
+    if changed {
+        let _ = app.emit_to(
+            PANEL_BAR,
+            "panel-changed",
+            Changed {
+                account,
+                thread,
+                title,
+            },
+        );
+        inbox::end_peek_for(app, account, thread);
+    }
+}
+
 /// The account's tab closed or the account was removed.
 pub fn account_gone(app: &AppHandle, account: &str) {
     if open_chat().is_some_and(|(a, _)| a == account) {

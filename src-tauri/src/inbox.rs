@@ -557,9 +557,11 @@ pub fn set_last(app: &AppHandle, account: &str, chat: LastChat) -> Result<(), St
         if inbox.last.get(account) == Some(&chat) {
             return Ok(());
         }
-        inbox.last.insert(account.to_string(), chat);
+        inbox.last.insert(account.to_string(), chat.clone());
         save_last(app, &inbox.last);
     }
+    // Chosen from the chat list inside the panel: the panel's head follows.
+    crate::panel::follow(app, account, &chat.thread, &chat.title);
     changed(app);
     Ok(())
 }
