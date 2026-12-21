@@ -83,11 +83,13 @@ const cdnFileLink = (target) => {
 const cdnSaveOpen = (url, x, y) => {
   cdnSaveClose();
   const lang = (document.documentElement?.lang || navigator.language || 'en').toLowerCase();
+  const dark = document.documentElement.classList.contains('__fb-dark-mode') ||
+    matchMedia('(prefers-color-scheme: dark)').matches;
   const item = document.createElement('button');
   item.type = 'button';
   item.textContent = CDN_SAVE_TEXT[lang.startsWith('vi') ? 'vi' : 'en'];
-  item.style.cssText = 'all:unset;box-sizing:border-box;display:block;padding:8px 14px;font:14px/20px system-ui,sans-serif;cursor:pointer;white-space:nowrap;color:inherit';
-  item.addEventListener('mouseenter', () => { item.style.background = 'rgba(128,128,128,.25)'; });
+  item.style.cssText = 'all:unset;box-sizing:border-box;display:block;padding:8px 12px;border-radius:6px;font:600 15px/20px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;white-space:nowrap;color:inherit';
+  item.addEventListener('mouseenter', () => { item.style.background = dark ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.07)'; });
   item.addEventListener('mouseleave', () => { item.style.background = ''; });
   item.addEventListener('click', () => {
     cdnSaveClose();
@@ -95,9 +97,7 @@ const cdnSaveOpen = (url, x, y) => {
   });
   const menu = document.createElement('div');
   menu.setAttribute('role', 'menu');
-  const dark = document.documentElement.classList.contains('__fb-dark-mode') ||
-    matchMedia('(prefers-color-scheme: dark)').matches;
-  menu.style.cssText = `position:fixed;z-index:2147483647;min-width:120px;padding:4px;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);background:${dark ? '#2b2b2b' : '#fff'};color:${dark ? '#f1f1f1' : '#111'}`;
+  menu.style.cssText = `position:fixed;z-index:2147483647;min-width:140px;padding:6px;border-radius:10px;box-shadow:0 0 0 1px ${dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)'},0 8px 24px rgba(0,0,0,.4);background:${dark ? '#242526' : '#fff'};color:${dark ? '#e4e6eb' : '#050505'}`;
   menu.append(item);
   document.body.append(menu);
   const box = menu.getBoundingClientRect();
