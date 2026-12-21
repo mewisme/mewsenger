@@ -252,6 +252,14 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
             return;
         }
         (MAIN, WindowEvent::Focused(_)) => crate::inbox::sync_heads(window.app_handle()),
+        // Alt+F4 or the system menu: the page goes back to the main window first,
+        // or it would be destroyed with the panel.
+        (crate::panel::PANEL, WindowEvent::CloseRequested { api, .. }) => {
+            api.prevent_close();
+            let app = window.app_handle().clone();
+            std::thread::spawn(move || crate::panel::close(&app));
+            return;
+        }
         (crate::panel::PANEL, WindowEvent::Focused(false)) => {
             let app = window.app_handle().clone();
             if crate::prefs::current(&app).heads_panel_close_on_blur {

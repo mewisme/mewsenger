@@ -107,6 +107,10 @@ pub fn reveal_last(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "could not show the file".into())
 }
 
+/// A file bigger than this, or a download that takes longer, is given up.
+const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_DOWNLOAD_TIME: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 /// Only files on Facebook's CDNs, over https, may be fetched for the page.
 fn cdn_url(text: &str) -> Option<url::Url> {
     let url = url::Url::parse(text).ok()?;
@@ -186,6 +190,7 @@ async fn fetch_to(url: url::Url, path: &Path) -> Result<(), String> {
     // A redirect may only lead to another file on the CDNs, not anywhere else.
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(15))
+        .timeout(MAX_DOWNLOAD_TIME)
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if cdn_url(attempt.url().as_str()).is_some() && attempt.previous().len() < 5 {
                 attempt.follow()
@@ -206,9 +211,20 @@ async fn fetch_to(url: url::Url, path: &Path) -> Result<(), String> {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".part");
     let partial = PathBuf::from(partial);
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_DOWNLOAD_BYTES)
+    {
+        return Err("file too large".into());
+    }
     let written = async {
+        let mut total: u64 = 0;
         let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
         while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+            total += chunk.len() as u64;
+            if total > MAX_DOWNLOAD_BYTES {
+                return Err("file too large".to_string());
+            }
             file.write_all(&chunk).map_err(|e| e.to_string())?;
         }
         file.flush().map_err(|e| e.to_string())

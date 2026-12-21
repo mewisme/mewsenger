@@ -70,11 +70,15 @@ function usePressOrDrag(onClick: () => void, beforeDrag?: () => Promise<unknown>
       if (start && !start.dragging) onClick();
     },
     onPointerCancel() { press.current = null; },
+    // Enter and Space on the focused button: a pointer click has a detail of 1 and went the other way.
+    onClick(event: React.MouseEvent<HTMLElement>) {
+      if (event.detail === 0) onClick();
+    },
   };
 }
 
 const CLOSE_BUTTON =
-  "absolute -left-1 -top-1 hidden size-5 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground group-hover:flex";
+  "absolute -left-1 -top-1 hidden size-5 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground focus-visible:flex group-hover:flex group-focus-within:flex";
 
 /** One bubble: the chat's avatar, and a close button that shows on hover. */
 function Head({ entry, multiAccount, size, ring, badge, counted, peeking, open, beforeDrag }: {

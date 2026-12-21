@@ -62,13 +62,13 @@ fn set_open(chat: Option<(String, String)>) {
     }
 }
 
-/// The account whose page is in the panel while the panel has the keyboard.
 /// Whether the focused panel shows this very chat.
 pub fn focused_on(app: &AppHandle, account: &str, thread: Option<&str>) -> bool {
     focused_account(app).as_deref() == Some(account)
         && open_chat().is_some_and(|(_, t)| Some(t.as_str()) == thread)
 }
 
+/// The account whose page is in the panel while the panel has the keyboard.
 pub fn focused_account(app: &AppHandle) -> Option<String> {
     let (account, _) = open_chat()?;
     let window = app.get_window(PANEL)?;

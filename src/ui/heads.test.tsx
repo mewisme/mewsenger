@@ -128,3 +128,15 @@ test("the launcher opens the panel of the chat last open, or the window when the
   press(await screen.findByRole("button", { name: "Open Mewsenger" }));
   expect(runtime.invoke).toHaveBeenCalledWith("heads_action", { action: "open" });
 });
+
+test("Enter or Space on a focused head opens its panel, and a mouse click is not counted twice", async () => {
+  show(view([entry("1")]));
+  render(<Heads />);
+  const head = await screen.findByRole("button", { name: /Open chat with Chat 1/ });
+  // A keyboard-made click has no pointer: its detail is 0.
+  fireEvent.click(head, { detail: 0 });
+  expect(runtime.invoke).toHaveBeenCalledWith("open_panel", { account: "a1", thread: "1" });
+  runtime.invoke.mockClear();
+  fireEvent.click(head, { detail: 1 });
+  expect(runtime.invoke).not.toHaveBeenCalledWith("open_panel", expect.anything());
+});
