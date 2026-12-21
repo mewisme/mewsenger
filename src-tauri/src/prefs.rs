@@ -35,6 +35,50 @@ impl ThemePref {
     }
 }
 
+/// What the app does about updates by itself.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateMode {
+    /// Only when asked.
+    Manual,
+    /// Looks on start and on schedule, and says when there is one.
+    #[default]
+    Notify,
+    /// Also downloads it, and installs it when the app is closed.
+    OnExit,
+    /// Also downloads and installs it at once, then restarts.
+    Immediate,
+}
+
+impl UpdateMode {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "manual" => Some(Self::Manual),
+            "notify" => Some(Self::Notify),
+            "on_exit" => Some(Self::OnExit),
+            "immediate" => Some(Self::Immediate),
+            _ => None,
+        }
+    }
+
+    /// Whether the app looks for updates by itself.
+    pub fn checks(self) -> bool {
+        self != Self::Manual
+    }
+
+    /// What older preference files said: two switches, one for looking on
+    /// start and one for installing.
+    fn from_switches(check_on_start: Option<bool>, auto_install: Option<bool>) -> Self {
+        if auto_install == Some(true) {
+            Self::Immediate
+        } else if check_on_start == Some(false) {
+            Self::Manual
+        } else {
+            Self::Notify
+        }
+    }
+}
+
 /// How often to look for an update by itself.
 #[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -291,10 +335,7 @@ pub struct Prefs {
     pub hotkey: Hotkey,
     /// Where the chat heads were left (physical pixels); not a setting.
     pub heads_pos: Option<(i32, i32)>,
-    /// Look for an update when the app starts.
-    pub check_on_start: bool,
-    /// Download and install an update as soon as one is found.
-    pub auto_install: bool,
+    pub update_mode: UpdateMode,
     pub update_schedule: UpdateSchedule,
     /// Unix seconds of the last automatic check; not a setting.
     pub last_update_check: Option<u64>,
@@ -339,8 +380,7 @@ impl Default for Prefs {
             restore_last_view: false,
             hotkey: Hotkey::Off,
             heads_pos: None,
-            check_on_start: true,
-            auto_install: false,
+            update_mode: UpdateMode::Notify,
             update_schedule: UpdateSchedule::Daily,
             last_update_check: None,
             mcp_read: false,
@@ -402,7 +442,19 @@ pub(crate) fn push_to_pages(app: &AppHandle, prefs: &Prefs) {
 }
 
 pub fn from_json(text: &str) -> Prefs {
-    serde_json::from_str(text).unwrap_or_default()
+    let Ok(mut prefs) = serde_json::from_str::<Prefs>(text) else {
+        return Prefs::default();
+    };
+    // A file from before the update mode: its two switches decide.
+    if let Ok(old) = serde_json::from_str::<serde_json::Value>(text) {
+        if old.get("update_mode").is_none() {
+            prefs.update_mode = UpdateMode::from_switches(
+                old.get("check_on_start").and_then(|v| v.as_bool()),
+                old.get("auto_install").and_then(|v| v.as_bool()),
+            );
+        }
+    }
+    prefs
 }
 
 fn path(app: &AppHandle) -> Option<PathBuf> {
@@ -444,8 +496,6 @@ pub fn apply(mut prefs: Prefs, key: &str, value: bool) -> Result<Prefs, String> 
         "close_to_heads" => prefs.close_to_heads = value,
         "heads_panel_close_on_blur" => prefs.heads_panel_close_on_blur = value,
         "restore_last_view" => prefs.restore_last_view = value,
-        "check_on_start" => prefs.check_on_start = value,
-        "auto_install" => prefs.auto_install = value,
         "mcp_read" => prefs.mcp_read = value,
         "mcp_read_messages" => prefs.mcp_read_messages = value,
         "mcp_act" => prefs.mcp_act = value,
@@ -493,6 +543,9 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
         "heads_size" => next.heads_size = HeadsSize::parse(value).ok_or("unknown size")?,
         "translate_to" => {
             next.translate_to = crate::translate::Lang::parse(value).ok_or("unknown language")?
+        }
+        "update_mode" => {
+            next.update_mode = UpdateMode::parse(value).ok_or("unknown update mode")?
         }
         "heads_bubble" => next.heads_bubble = HeadsBubble::parse(value).ok_or("unknown bubble")?,
         "motion" => {
@@ -784,7 +837,26 @@ mod tests {
             UpdateSchedule::Daily
         );
         let prefs = from_json("{}");
-        assert!(!prefs.close_to_tray && prefs.check_on_start && !prefs.auto_install);
+        assert!(!prefs.close_to_tray);
+        assert_eq!(prefs.update_mode, UpdateMode::Notify);
+    }
+
+    #[test]
+    fn the_update_mode_comes_from_the_old_switches_until_it_is_chosen() {
+        let mode = |json: &str| from_json(json).update_mode;
+        assert_eq!(mode("{}"), UpdateMode::Notify);
+        assert_eq!(mode("{\"auto_install\":true}"), UpdateMode::Immediate);
+        assert_eq!(mode("{\"check_on_start\":false}"), UpdateMode::Manual);
+        assert_eq!(
+            mode("{\"check_on_start\":false,\"auto_install\":true}"),
+            UpdateMode::Immediate
+        );
+        assert_eq!(
+            mode("{\"update_mode\":\"on_exit\",\"auto_install\":true}"),
+            UpdateMode::OnExit
+        );
+        assert_eq!(UpdateMode::parse("sometimes"), None);
+        assert!(!UpdateMode::Manual.checks() && UpdateMode::OnExit.checks());
     }
 
     #[test]

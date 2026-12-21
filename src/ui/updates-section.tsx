@@ -3,18 +3,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useT } from "@/i18n";
-import { UPDATE_SCHEDULES, type PreferenceControls, type UpdateSchedule } from "@/ui/preferences";
-import { SettingRow, SwitchRow } from "@/ui/setting-row";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { UPDATE_MODES, UPDATE_SCHEDULES, type PreferenceControls, type UpdateSchedule } from "@/ui/preferences";
+import { SettingRow } from "@/ui/setting-row";
 import { updateActionable, updateTooltip } from "@/ui/status-types";
 import { useUpdate } from "@/ui/use-update";
 
-export function UpdatesSection({ prefs, setPreference, setSchedule }: PreferenceControls) {
+export function UpdatesSection({ prefs, setChoice, setSchedule }: PreferenceControls) {
   const t = useT();
   const { update, act } = useUpdate();
   const unconfigured = update.state === "unconfigured";
   const locked = prefs === null || unconfigured;
+  const mode = prefs?.update_mode ?? "notify";
   return (
     <Card>
       <CardHeader>
@@ -33,11 +36,19 @@ export function UpdatesSection({ prefs, setPreference, setSchedule }: Preference
         </div>
         {unconfigured && <p className="text-xs text-muted-foreground">{t("updates.unconfiguredNote")}</p>}
         <Separator />
-        <SwitchRow id="pref-check-on-start" label={t("updates.onStartup")} hint={t("updates.onStartupHint")}
-          checked={prefs?.check_on_start ?? true} disabled={locked}
-          onChange={(value) => setPreference("check_on_start", value)} />
+        <div className="flex flex-col gap-2">
+          <Label id="update-mode-label" className="text-sm font-medium">{t("updates.mode")}</Label>
+          <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-labelledby="update-mode-label"
+            disabled={locked} className="flex-wrap justify-start"
+            onValueChange={(value) => { if (value) setChoice("update_mode", value); }}>
+            {UPDATE_MODES.map((value) => (
+              <ToggleGroupItem key={value} value={value}>{t(`updates.mode.${value}`)}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <p className="text-xs text-muted-foreground">{t(`updates.modeHint.${mode}`)}</p>
+        </div>
         <SettingRow id="pref-update-schedule" label={t("updates.schedule")} hint={t("updates.scheduleHint")}>
-          <Select value={prefs?.update_schedule ?? "daily"} disabled={locked}
+          <Select value={prefs?.update_schedule ?? "daily"} disabled={locked || mode === "manual"}
             onValueChange={(value) => setSchedule(value as UpdateSchedule)}>
             <SelectTrigger id="pref-update-schedule" aria-label={t("updates.schedule")} className="w-40">
               <SelectValue />
@@ -49,9 +60,6 @@ export function UpdatesSection({ prefs, setPreference, setSchedule }: Preference
             </SelectContent>
           </Select>
         </SettingRow>
-        <SwitchRow id="pref-auto-install" label={t("updates.autoInstall")} hint={t("updates.autoInstallHint")}
-          checked={prefs?.auto_install ?? false} disabled={locked}
-          onChange={(value) => setPreference("auto_install", value)} />
       </CardContent>
     </Card>
   );

@@ -199,6 +199,12 @@ pub fn run() {
             mcp::sync(app.handle());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_, event| {
+            // An update that was downloaded is installed as the app ends.
+            if matches!(event, tauri::RunEvent::Exit) {
+                updater::install_staged();
+            }
+        });
 }

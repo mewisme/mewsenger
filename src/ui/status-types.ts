@@ -6,6 +6,7 @@ export type UpdateState =
   | { state: "checking" }
   | { state: "available"; version: string }
   | { state: "downloading" }
+  | { state: "staged"; version: string }
   | { state: "ready" }
   | { state: "up_to_date" }
   | { state: "error"; message: string };
@@ -22,6 +23,7 @@ export function updateTooltip(update: UpdateState, t: Translate): string {
     case "checking": return t("update.checking");
     case "available": return t("update.available", { version: update.version });
     case "downloading": return t("update.downloading");
+    case "staged": return t("update.staged", { version: update.version });
     case "ready": return t("update.ready");
     case "up_to_date": return t("update.upToDate");
     case "error": return update.message;
@@ -31,12 +33,13 @@ export function updateTooltip(update: UpdateState, t: Translate): string {
 /** States in which a check or install request may be sent. */
 export function updateActionable(update: UpdateState): boolean {
   return update.state === "idle" || update.state === "available" ||
-    update.state === "up_to_date" || update.state === "error";
+    update.state === "up_to_date" || update.state === "error" || update.state === "staged";
 }
 
 /** The title bar offers an update only once there is one to install. */
 export function updateOffered(update: UpdateState): boolean {
-  return update.state === "available" || update.state === "downloading" || update.state === "ready";
+  return update.state === "available" || update.state === "downloading" ||
+    update.state === "staged" || update.state === "ready";
 }
 
 export function downloadTooltip(download: DownloadStatus, t: Translate): string {

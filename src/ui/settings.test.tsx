@@ -210,9 +210,9 @@ function updateBackend(state: unknown, prefs: Record<string, unknown> = {}) {
   mock.invoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
     switch (command) {
       case "get_update_state": return Promise.resolve(state);
-      case "get_preferences": return Promise.resolve(savedPrefs({ check_on_start: true, auto_install: false, update_schedule: "daily", ...prefs }));
+      case "get_preferences": return Promise.resolve(savedPrefs({ update_mode: "notify", update_schedule: "daily", ...prefs }));
       case "install_update": return Promise.resolve({ state: "downloading" });
-      case "set_preference": return Promise.resolve(savedPrefs({ check_on_start: true, auto_install: false, update_schedule: "daily", ...prefs, [args!.key as string]: args!.value }));
+      case "set_preference": return Promise.resolve(savedPrefs({ update_mode: "notify", update_schedule: "daily", ...prefs, [args!.key as string]: args!.value }));
       case "set_update_schedule": return Promise.resolve(savedPrefs({ update_schedule: args!.value }));
       default: return Promise.reject(new Error(`unexpected ${command}`));
     }
@@ -230,17 +230,15 @@ test("update section follows the update state and installs when one is available
   expect(await screen.findByText("Downloading update")).toBeTruthy();
 });
 
-test("update preferences save their own keys and the schedule has its own command", async () => {
+test("the update mode saves as a choice and the schedule has its own command", async () => {
   updateBackend({ state: "idle" });
   const user = userEvent.setup();
   render(<Settings version="0.1.14" />);
   await openTab(user, "Updates");
-  const startup = () => screen.getByRole("switch", { name: "Check for updates on startup" });
-  await waitFor(() => expect((startup() as HTMLButtonElement).disabled).toBe(false));
-  await user.click(startup());
-  expect(mock.invoke).toHaveBeenCalledWith("set_preference", { key: "check_on_start", value: false });
-  await user.click(screen.getByRole("switch", { name: "Install updates automatically" }));
-  expect(mock.invoke).toHaveBeenCalledWith("set_preference", { key: "auto_install", value: true });
+  const onExit = () => screen.getByRole("radio", { name: "Install on exit" });
+  await waitFor(() => expect((onExit() as HTMLButtonElement).disabled).toBe(false));
+  await user.click(onExit());
+  expect(mock.invoke).toHaveBeenCalledWith("set_choice_preference", { key: "update_mode", value: "on_exit" });
 
   await user.click(screen.getByRole("combobox", { name: "Automatically check" }));
   await user.click(await screen.findByRole("option", { name: "Every 6 hours" }));
@@ -253,7 +251,7 @@ test("update preferences are disabled and explained when updates are not configu
   render(<Settings version="0.1.14" />);
   await openTab(user, "Updates");
   expect(await screen.findByText("Updates are not available in this build.")).toBeTruthy();
-  expect((screen.getByRole("switch", { name: "Install updates automatically" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("radio", { name: "Install on exit" }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole("button", { name: "Check for updates" }) as HTMLButtonElement).disabled).toBe(true);
 });
 

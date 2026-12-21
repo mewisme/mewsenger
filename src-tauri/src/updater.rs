@@ -14,11 +14,19 @@ pub enum UpdateState {
     Unconfigured,
     Idle,
     Checking,
-    Available { version: String },
+    Available {
+        version: String,
+    },
     Downloading,
+    /// Downloaded; it is installed when the app closes.
+    Staged {
+        version: String,
+    },
     Ready,
     UpToDate,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 impl UpdateState {
@@ -29,6 +37,7 @@ impl UpdateState {
             Self::Checking => "checking",
             Self::Available { .. } => "available",
             Self::Downloading => "downloading",
+            Self::Staged { .. } => "staged",
             Self::Ready => "ready",
             Self::UpToDate => "up_to_date",
             Self::Error { .. } => "error",
@@ -41,6 +50,7 @@ pub enum UpdateResult {
     Found(String),
     NoneFound,
     InstallStarted,
+    Staged(String),
     Installed,
     OpenedReleases,
     Failed(&'static str),
@@ -55,6 +65,7 @@ pub fn next_state(current: UpdateState, result: UpdateResult) -> UpdateState {
         UpdateResult::Found(version) => UpdateState::Available { version },
         UpdateResult::NoneFound => UpdateState::UpToDate,
         UpdateResult::InstallStarted => UpdateState::Downloading,
+        UpdateResult::Staged(version) => UpdateState::Staged { version },
         UpdateResult::Installed => UpdateState::Ready,
         UpdateResult::OpenedReleases => UpdateState::Idle,
         UpdateResult::Failed(message) => UpdateState::Error {
@@ -137,22 +148,66 @@ pub async fn install_update(
     Ok(install(&app, &state).await)
 }
 
+/// An update that was downloaded and waits for the app to close.
+static STAGED: Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> = Mutex::new(None);
+
 /// Looks for an update and records what it found.
 pub(crate) async fn check(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
+    check_found(app, state).await.0
+}
+
+/// As `check`, and the update itself when there is one.
+async fn check_found(
+    app: &AppHandle,
+    state: &Mutex<UpdateState>,
+) -> (UpdateState, Option<tauri_plugin_updater::Update>) {
     if !configured(app) {
-        return UpdateState::Unconfigured;
+        return (UpdateState::Unconfigured, None);
     }
 
     transition(app, state, UpdateResult::CheckStarted);
+    let mut found = None;
     let result = match app.updater() {
         Ok(updater) => match updater.check().await {
-            Ok(Some(update)) => UpdateResult::Found(update.version),
+            Ok(Some(update)) => {
+                let version = update.version.clone();
+                found = Some(update);
+                UpdateResult::Found(version)
+            }
             Ok(None) => UpdateResult::NoneFound,
             Err(_) => UpdateResult::Failed(CHECK_FAILED),
         },
         Err(_) => UpdateResult::Failed(CHECK_FAILED),
     };
-    transition(app, state, result)
+    (transition(app, state, result), found)
+}
+
+/// Downloads `update` and keeps it for when the app closes.
+async fn stage(
+    app: &AppHandle,
+    state: &Mutex<UpdateState>,
+    update: tauri_plugin_updater::Update,
+) -> UpdateState {
+    transition(app, state, UpdateResult::InstallStarted);
+    match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => {
+            let version = update.version.clone();
+            if let Ok(mut staged) = STAGED.lock() {
+                *staged = Some((update, bytes));
+            }
+            transition(app, state, UpdateResult::Staged(version))
+        }
+        Err(_) => transition(app, state, UpdateResult::Failed(INSTALL_FAILED)),
+    }
+}
+
+/// Installs the update that was kept, if any. On Windows the installer takes
+/// over and the app ends; called as the app closes.
+pub fn install_staged() {
+    let staged = STAGED.lock().ok().and_then(|mut staged| staged.take());
+    if let Some((update, bytes)) = staged {
+        let _ = update.install(bytes);
+    }
 }
 
 /// Downloads and installs the newest update, then restarts into it.
@@ -170,6 +225,15 @@ pub(crate) async fn install(app: &AppHandle, state: &Mutex<UpdateState>) -> Upda
             UpdateResult::Failed(INSTALL_FAILED)
         };
         return transition(app, state, result);
+    }
+    // One that was downloaded already needs no second download.
+    let staged = STAGED.lock().ok().and_then(|mut staged| staged.take());
+    if let Some((update, bytes)) = staged {
+        transition(app, state, UpdateResult::Installed);
+        if update.install(bytes).is_err() {
+            return transition(app, state, UpdateResult::Failed(INSTALL_FAILED));
+        }
+        app.restart()
     }
     let update = match app.updater() {
         Ok(updater) => updater.check().await,
@@ -210,18 +274,26 @@ pub fn start_scheduler(app: AppHandle) {
         loop {
             let prefs = crate::prefs::current(&app);
             let now = unix_now();
-            let due = (first && prefs.check_on_start)
-                || prefs.update_schedule.due(prefs.last_update_check, now);
+            let state = app.state::<Mutex<UpdateState>>();
+            let waiting = matches!(state.lock().as_deref(), Ok(UpdateState::Staged { .. }));
+            let due = prefs.update_mode.checks()
+                && !waiting
+                && (first || prefs.update_schedule.due(prefs.last_update_check, now));
             first = false;
             if due {
                 crate::prefs::record_update_check(&app, now);
-                let state = app.state::<Mutex<UpdateState>>();
-                let found = tauri::async_runtime::block_on(check(&app, &state));
-                if prefs.auto_install
-                    && !cfg!(feature = "portable")
-                    && matches!(found, UpdateState::Available { .. })
-                {
-                    tauri::async_runtime::block_on(install(&app, &state));
+                let (found, update) = tauri::async_runtime::block_on(check_found(&app, &state));
+                // A portable executable cannot replace itself: it only says so.
+                if matches!(found, UpdateState::Available { .. }) && !cfg!(feature = "portable") {
+                    match (prefs.update_mode, update) {
+                        (crate::prefs::UpdateMode::Immediate, _) => {
+                            tauri::async_runtime::block_on(install(&app, &state));
+                        }
+                        (crate::prefs::UpdateMode::OnExit, Some(update)) => {
+                            tauri::async_runtime::block_on(stage(&app, &state, update));
+                        }
+                        _ => {}
+                    }
                 }
             }
             std::thread::sleep(SCHEDULER_TICK);
@@ -261,6 +333,15 @@ mod tests {
         );
         state = next_state(state, UpdateResult::InstallStarted);
         assert_eq!(state, UpdateState::Downloading);
+        state = next_state(state, UpdateResult::Installed);
+        assert_eq!(state, UpdateState::Ready);
+    }
+
+    #[test]
+    fn a_staged_update_waits_and_can_still_be_installed_now() {
+        let mut state = next_state(initial_state(true), UpdateResult::InstallStarted);
+        state = next_state(state, UpdateResult::Staged("0.5.0".into()));
+        assert_eq!(state.label(), "staged");
         state = next_state(state, UpdateResult::Installed);
         assert_eq!(state, UpdateState::Ready);
     }

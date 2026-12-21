@@ -5,6 +5,9 @@ export const UPDATE_SCHEDULES = [
 ] as const;
 export type UpdateSchedule = typeof UPDATE_SCHEDULES[number];
 
+export const UPDATE_MODES = ["manual", "notify", "on_exit", "immediate"] as const;
+export type UpdateMode = typeof UPDATE_MODES[number];
+
 export const HOTKEYS = ["off", "ctrl_shift_m", "ctrl_alt_m", "ctrl_shift_space"] as const;
 export type Hotkey = typeof HOTKEYS[number];
 export const MOTIONS = ["reduce", "full"] as const;
@@ -57,8 +60,7 @@ export interface Preferences {
   heads_panel_close_on_blur: boolean;
   restore_last_view: boolean;
   hotkey: Hotkey;
-  check_on_start: boolean;
-  auto_install: boolean;
+  update_mode: UpdateMode;
   mcp_read: boolean;
   mcp_read_messages: boolean;
   mcp_act: boolean;
@@ -79,6 +81,6 @@ export interface PreferenceControls {
   setPreference: (key: BoolPreference, value: boolean) => void;
   setSchedule: (value: UpdateSchedule) => void;
   /** Saves a preference that is one of a few named values. */
-  setChoice: (key: "hotkey" | "heads_size" | "translate_to" | "motion" | "heads_bubble", value: string) => void;
+  setChoice: (key: "hotkey" | "heads_size" | "translate_to" | "motion" | "heads_bubble" | "update_mode", value: string) => void;
   setRing: (ring: Ring) => void;
 }
