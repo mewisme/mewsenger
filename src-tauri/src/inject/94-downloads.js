@@ -96,8 +96,7 @@ const cdnSaveOpen = (url, x, y) => {
     send({ kind: 'save_file', url: url.href, name: cdnDownloadName(url) });
   });
   const menu = document.createElement('div');
-  menu.setAttribute('role', 'menu');
-  menu.style.cssText = `position:fixed;z-index:2147483647;min-width:140px;padding:6px;border-radius:10px;box-shadow:0 0 0 1px ${dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)'},0 8px 24px rgba(0,0,0,.4);background:${dark ? '#242526' : '#fff'};color:${dark ? '#e4e6eb' : '#050505'}`;
+  menu.style.cssText = `all:initial;box-sizing:border-box;position:fixed;display:block;width:max-content;height:auto;z-index:2147483647;min-width:140px;padding:6px;border-radius:10px;box-shadow:0 0 0 1px ${dark ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)'},0 8px 24px rgba(0,0,0,.4);background:${dark ? '#242526' : '#fff'};color:${dark ? '#e4e6eb' : '#050505'}`;
   menu.append(item);
   document.body.append(menu);
   const box = menu.getBoundingClientRect();
