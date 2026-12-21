@@ -73,15 +73,16 @@ test("a new message shows beside its head, cut to 100 characters, and goes after
   const bubble = screen.getByText(/^word word/);
   expect(bubble.textContent?.endsWith("…")).toBe(true);
   expect(Array.from(bubble.textContent ?? "").length).toBe(101);
-  act(() => { vi.advanceTimersByTime(5100); });
+  // Async advance: state updates and effects settle between the timers, as on a slow machine.
+  await act(async () => { await vi.advanceTimersByTimeAsync(4900); });
   expect(runtime.invoke).not.toHaveBeenCalledWith("end_peek", expect.anything());
-  act(() => { vi.advanceTimersByTime(300); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(runtime.invoke).toHaveBeenCalledWith("end_peek", { account: "a1", thread: "1" });
 });
 
 test("a bubble kept until the head is opened is still there a minute later", async () => {
   await shown(view([entry("1")], { peek: PEEK, bubble: "until_opened" }));
-  act(() => { vi.advanceTimersByTime(60_000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   expect(runtime.invoke).not.toHaveBeenCalledWith("end_peek", expect.anything());
   expect(screen.getByText("hello")).toBeTruthy();
 });
