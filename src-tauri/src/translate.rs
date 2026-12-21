@@ -373,7 +373,7 @@ pub async fn translate_text(
         return Err("origin not permitted".into());
     }
     let prefs = crate::prefs::current(&app);
-    if !prefs.translate {
+    if !prefs.translate || prefs.redact_mode {
         return Err("translation is off".into());
     }
     check(&texts)?;

@@ -169,9 +169,6 @@ pub fn save_cdn_file(app: &AppHandle, url: &str, name: &str) -> Result<(), Strin
                 publish(&app, &status);
             }
             let ok = fetch_to(url, &path).await.is_ok();
-            if !ok {
-                let _ = std::fs::remove_file(&path);
-            }
             let ended = state
                 .lock()
                 .ok()
@@ -186,8 +183,16 @@ pub fn save_cdn_file(app: &AppHandle, url: &str, name: &str) -> Result<(), Strin
 
 async fn fetch_to(url: url::Url, path: &Path) -> Result<(), String> {
     use std::io::Write;
+    // A redirect may only lead to another file on the CDNs, not anywhere else.
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if cdn_url(attempt.url().as_str()).is_some() && attempt.previous().len() < 5 {
+                attempt.follow()
+            } else {
+                attempt.error("redirect off the CDN")
+            }
+        }))
         .build()
         .map_err(|e| e.to_string())?;
     let mut response = client
@@ -196,11 +201,26 @@ async fn fetch_to(url: url::Url, path: &Path) -> Result<(), String> {
         .await
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.to_string())?;
-    let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        file.write_all(&chunk).map_err(|e| e.to_string())?;
+    // Written beside the target and moved over it at the end, so a failed
+    // download never costs the file the user agreed to replace.
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".part");
+    let partial = PathBuf::from(partial);
+    let written = async {
+        let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+            file.write_all(&chunk).map_err(|e| e.to_string())?;
+        }
+        file.flush().map_err(|e| e.to_string())
     }
-    Ok(())
+    .await;
+    match written.and_then(|()| std::fs::rename(&partial, path).map_err(|e| e.to_string())) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(error)
+        }
+    }
 }
 
 #[tauri::command]

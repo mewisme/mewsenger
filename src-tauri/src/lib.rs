@@ -176,6 +176,7 @@ pub fn run() {
             }
             // WebView2 child creation can deadlock from Tauri's synchronous setup
             // and event callbacks; the layout is mounted from a worker.
+            let _ = panel::MAIN_THREAD.set(std::thread::current().id());
             let tray = desktop::TRAY_AVAILABLE.load(std::sync::atomic::Ordering::Relaxed);
             let started_hidden = std::env::args().any(|arg| arg == "--minimized");
             let left = prefs::current(app.handle())

@@ -278,6 +278,8 @@ pub fn clean(items: Vec<Item>) -> Result<Vec<Item>, String> {
 pub fn apply_privacy(mut item: Item, prefs: &Prefs) -> Item {
     if !prefs.notification_preview || prefs.redact_mode {
         item.snippet.clear();
+        // The sender's name is part of the message preview.
+        item.sender = None;
     }
     if prefs.hide_avatars || prefs.redact_mode {
         item.picture = None;

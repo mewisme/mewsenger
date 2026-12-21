@@ -651,7 +651,7 @@ pub fn notification_event(
             // one for another tab, with the window in use, shows on that tab;
             // otherwise a system toast.
             // The chat panel counts as the window in use for its own account.
-            let in_panel = crate::panel::focused_account(&app).as_deref() == Some(account.as_str());
+            let in_panel = crate::panel::focused_on(&app, &account, thread_id.as_deref());
             let shown = in_panel || crate::accounts::snapshot(&app).shown_account() == account;
             let how = delivery(window_in_use(&app) || in_panel, shown);
             if how == Delivery::None {

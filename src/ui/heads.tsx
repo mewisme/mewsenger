@@ -229,7 +229,7 @@ export function Heads() {
   };
   const beforeDrag = peek ? () => invoke("end_peek", { account: peek.account, thread: peek.thread }) : undefined;
   // Without a bubble, the sender's picture is shown for a moment and then the head is itself again.
-  const peekKey = peek ? `${peek.account}/${peek.thread}/${entries.length}` : "";
+  const peekKey = peek ? `${peek.account}/${peek.thread}` : "";
   const bare = peek !== null && peek.width === 0;
   useEffect(() => {
     if (!bare) return;

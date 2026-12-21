@@ -63,6 +63,12 @@ fn set_open(chat: Option<(String, String)>) {
 }
 
 /// The account whose page is in the panel while the panel has the keyboard.
+/// Whether the focused panel shows this very chat.
+pub fn focused_on(app: &AppHandle, account: &str, thread: Option<&str>) -> bool {
+    focused_account(app).as_deref() == Some(account)
+        && open_chat().is_some_and(|(_, t)| Some(t.as_str()) == thread)
+}
+
 pub fn focused_account(app: &AppHandle) -> Option<String> {
     let (account, _) = open_chat()?;
     let window = app.get_window(PANEL)?;
@@ -153,11 +159,18 @@ fn style_window(_window: &tauri::Window, _reduce_motion: bool) {}
 /// asks the main thread to do the move, and the main thread takes that same
 /// lock whenever it lays the page out; asked from a worker, the two wait for
 /// each other. Done on the main thread the move needs no round trip.
+/// The thread that runs the event loop, noted at startup: a move asked from it
+/// is done in place, since it could not answer its own request.
+pub static MAIN_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
+
 fn move_page(
     app: &AppHandle,
     webview: &tauri::Webview,
     window: &tauri::Window,
 ) -> Result<(), String> {
+    if MAIN_THREAD.get() == Some(&std::thread::current().id()) {
+        return webview.reparent(window).map_err(|e| e.to_string());
+    }
     let (done, wait) = std::sync::mpsc::channel();
     let (webview, window) = (webview.clone(), window.clone());
     app.run_on_main_thread(move || {
