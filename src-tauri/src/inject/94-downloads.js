@@ -88,7 +88,7 @@ const cdnSaveOpen = (url, x, y) => {
   const item = document.createElement('button');
   item.type = 'button';
   item.textContent = CDN_SAVE_TEXT[lang.startsWith('vi') ? 'vi' : 'en'];
-  item.style.cssText = 'all:unset;box-sizing:border-box;display:block;padding:8px 12px;border-radius:6px;font:600 15px/20px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;white-space:nowrap;color:inherit';
+  item.style.cssText = 'all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 12px;border-radius:6px;font:600 15px/20px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;white-space:nowrap;color:inherit';
   item.addEventListener('mouseenter', () => { item.style.background = dark ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.07)'; });
   item.addEventListener('mouseleave', () => { item.style.background = ''; });
   item.addEventListener('click', () => {
