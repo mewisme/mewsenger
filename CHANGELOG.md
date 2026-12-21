@@ -2,6 +2,63 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.4.0](https://github.com/mewisme/mewsenger/compare/v0.3.0...v0.4.0) - 2026-12-21
+
+### Features
+
+- **updates:** choose what happens when an update is found (manual, notify, install on exit, install now) ([e0622d1](https://github.com/mewisme/mewsenger/commit/e0622d1))
+- **downloads:** right-click a CDN file to save it through a save dialog ([3ed170e](https://github.com/mewisme/mewsenger/commit/3ed170e))
+- start where the app was left (window, chat heads or tray) ([bf64d39](https://github.com/mewisme/mewsenger/commit/bf64d39))
+- **panel:** the bar says the app's name while the chat list shows ([2ebe71b](https://github.com/mewisme/mewsenger/commit/2ebe71b))
+- **heads:** open a chat in a phone-sized panel beside the heads ([8890026](https://github.com/mewisme/mewsenger/commit/8890026))
+- **heads:** show a new message beside its head and the sender's picture ([0fb739d](https://github.com/mewisme/mewsenger/commit/0fb739d))
+- **heads:** count unread messages per chat and name a group's sender ([e9b0295](https://github.com/mewisme/mewsenger/commit/e9b0295))
+- **notifications:** draw the taskbar badge in the Windows accent colour ([c30a4ab](https://github.com/mewisme/mewsenger/commit/c30a4ab))
+- **tabs:** ring a tab that has a message with the chat heads' ring ([d31fef6](https://github.com/mewisme/mewsenger/commit/d31fef6))
+- **motion:** add an animations setting and time-based chat head glide ([7641637](https://github.com/mewisme/mewsenger/commit/7641637))
+- **translate:** translate message text with Google Translate ([15c0204](https://github.com/mewisme/mewsenger/commit/15c0204))
+- **ui:** draw groups without a cover as a colored letter tile ([827e58f](https://github.com/mewisme/mewsenger/commit/827e58f))
+
+### Bug fixes
+
+- close the panel through its page on Alt+F4, cap downloads, keyboard-open heads ([b7ac9c5](https://github.com/mewisme/mewsenger/commit/b7ac9c5))
+- review findings in downloads, translate, previews, panel move and notifications ([bda4ae8](https://github.com/mewisme/mewsenger/commit/bda4ae8))
+- **downloads:** the save menu item fills its menu ([3350eae](https://github.com/mewisme/mewsenger/commit/3350eae))
+- **downloads:** keep the page's menu styles off the save menu ([0205288](https://github.com/mewisme/mewsenger/commit/0205288))
+- **downloads:** offer the save item for attachments on cdn.fbsbx.com ([c2580bc](https://github.com/mewisme/mewsenger/commit/c2580bc))
+- **panel:** the page ends at the panel's edge while a dialog is open ([191990c](https://github.com/mewisme/mewsenger/commit/191990c))
+- **panel:** drop the dialog frame rule; the page overhang is the only bottom fix ([ce1523a](https://github.com/mewisme/mewsenger/commit/ce1523a))
+- **panel:** the chat card has no margin on any side ([fc66164](https://github.com/mewisme/mewsenger/commit/fc66164))
+- **panel:** the page is the panel's height; the conversation gets all of it ([604522f](https://github.com/mewisme/mewsenger/commit/604522f))
+- **panel:** dialogs end where the visible panel ends ([36b272a](https://github.com/mewisme/mewsenger/commit/36b272a))
+- **panel:** keep the details pane the info button opens instead of hiding it ([430d206](https://github.com/mewisme/mewsenger/commit/430d206))
+- **panel:** the head and title follow the chat picked inside the panel ([b186824](https://github.com/mewisme/mewsenger/commit/b186824))
+- **panel:** remove the left margin of the chat list the back arrow opens ([effd7eb](https://github.com/mewisme/mewsenger/commit/effd7eb))
+- **panel:** hide the back arrow, which only shows a chat list the panel has no room for ([7f30a72](https://github.com/mewisme/mewsenger/commit/7f30a72))
+- **panel:** stay on the chat when Messenger's back arrow opens the chat list ([ae0be54](https://github.com/mewisme/mewsenger/commit/ae0be54))
+- **panel:** hide the empty strip under the conversation and close an open photo ([d8d7080](https://github.com/mewisme/mewsenger/commit/d8d7080))
+- **panel:** remove the spacing around the conversation on every level ([bef3be3](https://github.com/mewisme/mewsenger/commit/bef3be3))
+- **heads:** show the bubble that brings the window back only when no chat is unread ([4d76970](https://github.com/mewisme/mewsenger/commit/4d76970))
+- **panel:** wait for the old panel to close before opening another ([9eb9d21](https://github.com/mewisme/mewsenger/commit/9eb9d21))
+- **motion:** treat DwmFlush as slow only after three slow waits in a row ([b3a0583](https://github.com/mewisme/mewsenger/commit/b3a0583))
+- **motion:** pace the heads glide by the clock when DwmFlush is not a frame clock ([eedb703](https://github.com/mewisme/mewsenger/commit/eedb703))
+- **heads:** drop the length limit on chat picture addresses ([801adc4](https://github.com/mewisme/mewsenger/commit/801adc4))
+- **heads:** keep chat head pictures instead of falling back to letters ([4870c22](https://github.com/mewisme/mewsenger/commit/4870c22))
+- **translate:** restore the capability file's permission list ([c18d381](https://github.com/mewisme/mewsenger/commit/c18d381))
+- **translate:** repair the capability file ([dd62f1b](https://github.com/mewisme/mewsenger/commit/dd62f1b))
+
+### Maintenance
+
+- **heads:** settle state between timers in the bubble tests ([ac63600](https://github.com/mewisme/mewsenger/commit/ac63600))
+- **downloads:** round the save menu to match Messenger's menus ([9691419](https://github.com/mewisme/mewsenger/commit/9691419))
+
+### Other changes
+
+- Revert "fix(panel): the page is the panel's height; the conversation gets all of it" ([0491f08](https://github.com/mewisme/mewsenger/commit/0491f08))
+- Revert "fix(panel): the chat card has no margin on any side" ([1060716](https://github.com/mewisme/mewsenger/commit/1060716))
+- Revert "fix(panel): stay on the chat when Messenger's back arrow opens the chat list" ([72269c6](https://github.com/mewisme/mewsenger/commit/72269c6))
+- Revert "fix(panel): hide the back arrow, which only shows a chat list the panel has no room for" ([c9c991a](https://github.com/mewisme/mewsenger/commit/c9c991a))
+
 ## [0.3.0](https://github.com/mewisme/mewsenger/compare/v0.2.2...v0.3.0) - 2026-12-19
 
 ### Features
@@ -11,7 +68,7 @@ Generated from the commit history by pnpm changelog when a release is prepared.
 - **mcp:** chat and message actions in the page bridge ([d73e8dc](https://github.com/mewisme/mewsenger/commit/d73e8dc))
 - show the chat last open in the last used tab as the main bubble ([97c99ee](https://github.com/mewisme/mewsenger/commit/97c99ee))
 - dock the chat heads to the nearer screen side and keep them on screen ([aebc5b5](https://github.com/mewisme/mewsenger/commit/aebc5b5))
-- **chat-heads:** close into chat heads, ring colours and last-chat bubble ([d854d38](https://github.com/mewisme/mewsenger/commit/d854d38))
+- **chat-heads:** recent flyout list, close into chat heads, ring colours and last-chat bubble ([d854d38](https://github.com/mewisme/mewsenger/commit/d854d38))
 - **avatar:** solid avatars and the app icon for groups without a picture ([c9e0513](https://github.com/mewisme/mewsenger/commit/c9e0513))
 - **mcp:** local MCP server with permission tiers and stdio entry ([5559399](https://github.com/mewisme/mewsenger/commit/5559399))
 - **mcp:** Agents tab in Settings ([b947851](https://github.com/mewisme/mewsenger/commit/b947851))
@@ -22,6 +79,10 @@ Generated from the commit history by pnpm changelog when a release is prepared.
 - **downloads:** add the download helpers the MCP tools call ([27e8109](https://github.com/mewisme/mewsenger/commit/27e8109))
 - send chat pictures drawn by the page and find the person in encrypted chats ([785f032](https://github.com/mewisme/mewsenger/commit/785f032))
 - open toast conversations without reloading the page ([b725560](https://github.com/mewisme/mewsenger/commit/b725560))
+
+### Refactoring
+
+- remove the tray flyout ([6cfadae](https://github.com/mewisme/mewsenger/commit/6cfadae))
 
 ### Documentation
 
