@@ -107,11 +107,14 @@ pub fn reveal_last(app: &AppHandle) -> Result<(), String> {
         .map_err(|_| "could not show the file".into())
 }
 
-/// Only files on Facebook's CDN, over https, may be fetched for the page.
+/// Only files on Facebook's CDNs, over https, may be fetched for the page.
 fn cdn_url(text: &str) -> Option<url::Url> {
     let url = url::Url::parse(text).ok()?;
     let host = url.host_str()?;
-    (url.scheme() == "https" && host.ends_with(".fbcdn.net") && url.port().is_none()).then_some(url)
+    (url.scheme() == "https"
+        && (host.ends_with(".fbcdn.net") || host == "cdn.fbsbx.com")
+        && url.port().is_none())
+    .then_some(url)
 }
 
 /// A file name the page suggested, kept to one path component Windows accepts.
@@ -215,6 +218,8 @@ mod tests {
     #[test]
     fn only_https_files_on_the_cdn_may_be_fetched() {
         assert!(cdn_url("https://scontent-x.xx.fbcdn.net/v/a.pdf?oh=1").is_some());
+        assert!(cdn_url("https://cdn.fbsbx.com/v/t59/a.docx/b.docx?oh=1").is_some());
+        assert!(cdn_url("https://evil.fbsbx.com/a").is_none());
         assert!(cdn_url("http://scontent-x.xx.fbcdn.net/a.pdf").is_none());
         assert!(cdn_url("https://fbcdn.net.evil.com/a.pdf").is_none());
         assert!(cdn_url("https://evil.com/.fbcdn.net").is_none());

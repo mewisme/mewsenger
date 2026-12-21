@@ -72,7 +72,9 @@ const cdnFileLink = (target) => {
   if (!link || link.querySelector('img, video, svg image')) return null;
   try {
     const url = new URL(link.href, location.href);
-    return url.protocol === 'https:' && url.hostname.endsWith('.fbcdn.net') ? url : null;
+    // Photos and videos live on fbcdn.net, files sent as attachments on cdn.fbsbx.com.
+    const host = url.hostname;
+    return url.protocol === 'https:' && (host.endsWith('.fbcdn.net') || host === 'cdn.fbsbx.com') ? url : null;
   } catch {
     return null;
   }

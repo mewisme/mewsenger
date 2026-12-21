@@ -164,3 +164,11 @@ test('photo and video previews and other sites keep the usual menu', () => {
   assert.equal(other.defaultPrevented, false);
   assert.equal(page.appended.length, 0);
 });
+
+test('an attachment on cdn.fbsbx.com also gets the download item', () => {
+  const page = setup();
+  const event = page.rightClick('https://cdn.fbsbx.com/v/t59.2708-21/1/a.docx/b%20c.docx?oh=1');
+  assert.equal(event.defaultPrevented, true);
+  page.appended[0].children[0].onclick();
+  assert.equal(page.sent[0].name, 'b c.docx');
+});
