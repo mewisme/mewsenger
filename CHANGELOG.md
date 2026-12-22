@@ -2,6 +2,21 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.5.0](https://github.com/mewisme/mewsenger/compare/v0.4.1...v0.5.0) - 2026-12-22
+
+### Features
+
+- **diagnostics:** report broken page hooks, lost selectors and reloads ([2f6f882](https://github.com/mewisme/mewsenger/commit/2f6f882))
+- **diagnostics:** add local log, opt-in events and a support report ([952299f](https://github.com/mewisme/mewsenger/commit/952299f))
+
+### Bug fixes
+
+- **diagnostics:** keep report entries within 512 KiB and compress them harder ([1943dfd](https://github.com/mewisme/mewsenger/commit/1943dfd))
+
+### Maintenance
+
+- require the report addresses for release builds ([dec71e3](https://github.com/mewisme/mewsenger/commit/dec71e3))
+
 ## [0.4.1](https://github.com/mewisme/mewsenger/compare/v0.4.0...v0.4.1) - 2026-12-22
 
 ### Bug fixes
