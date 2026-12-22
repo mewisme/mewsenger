@@ -18,6 +18,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      MEWSENGER_TELEMETRY_URL: ${{ secrets.MEWSENGER_TELEMETRY_URL }}
+      MEWSENGER_DIAGNOSTICS_URL: ${{ secrets.MEWSENGER_DIAGNOSTICS_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +39,14 @@ jobs:
         run: |
           if grep -q REPLACE_WITH src-tauri/tauri.release.conf.json; then
             echo "src-tauri/tauri.release.conf.json still holds the pubkey placeholder" >&2
+            exit 1
+          fi
+
+      - name: Refuse a build without the report addresses
+        shell: bash
+        run: |
+          if [ -z "$MEWSENGER_TELEMETRY_URL" ] || [ -z "$MEWSENGER_DIAGNOSTICS_URL" ]; then
+            echo "set the MEWSENGER_TELEMETRY_URL and MEWSENGER_DIAGNOSTICS_URL secrets" >&2
             exit 1
           fi
 
