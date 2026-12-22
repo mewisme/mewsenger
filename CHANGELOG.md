@@ -2,6 +2,16 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.5.1](https://github.com/mewisme/mewsenger/compare/v0.5.0...v0.5.1) - 2026-12-22
+
+### Features
+
+- **diagnostics:** errors from the app, its views and Messenger page features are now written to the log that goes with a report ([29ff981](https://github.com/mewisme/mewsenger/commit/29ff981), [e39ce61](https://github.com/mewisme/mewsenger/commit/e39ce61))
+
+### Bug fixes
+
+- **heads:** the chat panel no longer closes by itself when its own views pass the focus ([2ff70c6](https://github.com/mewisme/mewsenger/commit/2ff70c6))
+
 ## [0.5.0](https://github.com/mewisme/mewsenger/compare/v0.4.1...v0.5.0) - 2026-12-22
 
 ### Features
