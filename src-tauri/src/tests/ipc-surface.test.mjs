@@ -50,6 +50,7 @@ test('local views receive exactly the commands they use', () => {
     'allow-get-motion',
     'allow-get-support-state', 'allow-set-telemetry-consent', 'allow-dismiss-support-notice',
     'allow-create-report', 'allow-save-report', 'allow-send-report',
+    'allow-log-view-error',
   ]);
   assert.equal(byId('default'), undefined);
   assert.equal(byId('desktop-capability'), undefined);
@@ -62,7 +63,7 @@ test('local views receive exactly the commands they use', () => {
   assert.deepEqual(byId('tabmenu').webviews, ['tabmenu']);
   assert.deepEqual(byId('tabmenu').permissions, [
     'allow-open-account', 'allow-list-accounts', 'allow-add-account', 'allow-close-tab-menu',
-    'allow-get-motion',
+    'allow-get-motion', 'allow-log-view-error',
   ]);
   for (const permission of ['allow-open-account', 'allow-add-account', 'allow-close-tab', 'allow-open-tab-menu']) {
     assert.ok(byId('titlebar').permissions.includes(permission), permission);
@@ -119,7 +120,7 @@ test('the chat heads get only the inbox commands they use', () => {
   assert.deepEqual(byId('heads').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'core:window:allow-start-dragging',
     'allow-list-inbox', 'allow-open-panel', 'allow-dismiss-head', 'allow-heads-action',
-    'allow-end-peek', 'allow-get-motion',
+    'allow-end-peek', 'allow-get-motion', 'allow-log-view-error',
   ]);
   for (const capability of capabilities) {
     if (capability.identifier === 'heads') continue;
@@ -131,6 +132,7 @@ test('the chat panel bar gets only its own two buttons, and heads alone open the
   assert.deepEqual(byId('panelbar').webviews, ['panelbar']);
   assert.deepEqual(byId('panelbar').permissions, [
     'core:event:allow-listen', 'core:event:allow-unlisten', 'allow-panel-action', 'allow-get-motion',
+    'allow-log-view-error',
   ]);
   for (const capability of capabilities) {
     if (capability.identifier !== 'panelbar') {

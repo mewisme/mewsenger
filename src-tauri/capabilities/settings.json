@@ -36,6 +36,7 @@
     "allow-dismiss-support-notice",
     "allow-create-report",
     "allow-save-report",
-    "allow-send-report"
+    "allow-send-report",
+    "allow-log-view-error"
   ]
 }

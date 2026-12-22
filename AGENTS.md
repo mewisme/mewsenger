@@ -11,6 +11,7 @@ Mewsenger: Windows-first Tauri 2 desktop client wrapping Messenger Web (multi-ac
 - **Notifications flow**: page JS (`40-notifications.js`, `50-unread.js`, `54-unread-sync.js`) -> `notification_event` IPC -> `notifications.rs` (validates, dedups, trusted hosts, thread URL) -> `toast.rs` (WinRT, AUMID registered by `appid.rs`). `QUICK_REPLY` const stays false until live-verified.
 - **Accounts**: `accounts.rs` owns `Config` (`active`, `open` tabs, accounts `a1`, `a2`…) persisted as `accounts.json`; changes go through `mutate()` then `announce()` (event `accounts-changed` to settings/titlebar). `a1` uses the default WebView2 profile, others have their own profile dir. Closing a tab keeps the login; removing the account deletes it.
 - **Shell/prefs**: `shell.rs` builds windows/tabs/overlay settings; `prefs.rs` (`preferences.json`) is the single setter and keeps the tray in sync; `desktop.rs` tray/menus; `links.rs` + `10-links.js` in-app vs external link rules (duplicated logic, change both); `downloads.rs`, `updater.rs`, `diagnostics.rs`, `migrate.rs` (old `com.mew.messenger` dirs).
+- **Diagnostics**: `logging.rs` (local log, redaction, panic hook, unclean exit), `health.rs` (WebView2 failures, page reports, panel flaps), `telemetry.rs` (opt-in events), `report.rs` (consent, report zip, send/save). See "Logging".
 - **Frontend**: `src/main.tsx` -> `src/ui/*` picks a view from the query string; `src/i18n/{en,vi}.ts` (language in localStorage `mew-language`); `src/lib/theme.ts`. Messenger's own dark mode is driven via `86-theme.js` (values `ENABLED/DISABLED/USE_SYSTEM`) plus WebView2 `PreferredColorScheme`.
 
 ## Key Directories
@@ -34,6 +35,16 @@ Mewsenger: Windows-first Tauri 2 desktop client wrapping Messenger Web (multi-ac
 - TS: path alias `@/` = `src/`; shadcn components in `src/components/ui`; UI strings go through i18n in both `en.ts` and `vi.ts`.
 - Status-bar WebView is only 36px tall: tooltips must be `side="left"`, single line.
 - `.cm/` plans are managed externally; do not edit. `docs/ROADMAP.md` is editable.
+
+## Logging
+Every feature must leave a trace a bug report can be read from. The log is `%LOCALAPPDATA%/com.mew.mewsenger/logs/mewsenger.log` (two files of 512 KB); it is sent with reports, so keep it small and free of anything personal.
+- **Never log** message text, names, chat or account titles, thread or message ids, URLs, file names or paths, tokens, or a panic or script error message. Account ids (`a1`), view labels, enum values, counts and fixed codes are fine. `logging::redact` is a safety net, not permission.
+- **Commands** are logged by the `invoke_handler` wrapper in `lib.rs` (`command <name> from <view>`). Reads (`get_*`, `list_*`) and per-message traffic are left out in `logging::command`; add to that list only for something called continuously.
+- **Views** call `invoke` from `@/lib/ipc`, never from `@tauri-apps/api/core`: it logs refused commands. `main.tsx` logs uncaught, promise and React render errors through `log_view_error`.
+- **Background features** (tray, updater, downloads, panel, heads, presence, MCP, notifications) say what they did with `log::info!` at the point where it happens, and `log::warn!` with the reason when it fails. Do not ignore a `Result` that the user would notice failing.
+- **Failures worth counting** also go through `telemetry::record` (logs locally, sends only with consent; once per distinct event per run).
+- **Messenger page parts** cannot write the log. Where a part catches an error that costs the user a feature, call `pageFailed('<feature>', error)` (`22-ipc.js`) and add the feature to `FEATURES` in `health.rs`; hooks and DOM probes report through `30-fb-modules.js` and `99-diagnostics.js`. Only the error's name leaves the page.
+- A new local view needs `allow-log-view-error` in its capability.
 
 ## Motion
 - Animation must stay smooth; "off rather than janky": if an effect cannot hold its frame budget, turn it off and say so.

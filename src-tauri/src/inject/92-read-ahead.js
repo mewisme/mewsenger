@@ -140,12 +140,14 @@ void (() => {
           } else if (Date.now() - (askedAt.get(key) ?? 0) > LIMITS.plainAgainMs) {
             await warmPlainChat(context, chat);
           }
-        } catch {
+        } catch (error) {
           // One kind of chat failing (a module changed) must not stop the other.
+          pageFailed('read_ahead', error);
         }
       }
-    } catch {
+    } catch (error) {
       // Facebook changed something this relies on; the next round tries again.
+      pageFailed('read_ahead', error);
     } finally {
       running = false;
     }

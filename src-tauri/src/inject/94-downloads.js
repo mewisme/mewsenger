@@ -43,7 +43,8 @@ document.addEventListener('click', (event) => {
   if (url.protocol !== 'https:' || !url.hostname.endsWith('.fbcdn.net')) return;
 
   event.preventDefault();
-  cdnDownloadSave(url).catch(() => {
+  cdnDownloadSave(url).catch((error) => {
+    pageFailed('download', error);
     cdnDownloadRetry = link;
     try {
       link.click();

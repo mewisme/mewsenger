@@ -47,8 +47,7 @@ if (typeof window.setInterval === 'function') {
   const signedInOnAChat = () => {
     if (document.hidden || navigator.onLine === false || !threadFrom(location.href)) return false;
     if (/^\/(?:login|checkpoint|recover|two_step_verification|cookie)(?:\/|$)/.test(location.pathname)) return false;
-    const user = fbModules.require('CurrentUserInitialData')?.USER_ID;
-    return Boolean(user) && user !== '0' && !document.querySelector('input[type="password"]') && !dialogOpen();
+    return signedIn() && !document.querySelector('input[type="password"]') && !dialogOpen();
   };
 
   const since = new Map();

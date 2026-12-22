@@ -55,6 +55,15 @@ fn finished(state: &mut DownloadState, path: Option<PathBuf>, success: bool) -> 
 }
 
 fn publish<R: Runtime>(app: &AppHandle<R>, status: &DownloadStatus) {
+    // The file's name is the user's; only how it went is kept.
+    log::info!(
+        "download {}",
+        match status {
+            DownloadStatus::Downloading { .. } => "started",
+            DownloadStatus::Done { .. } => "finished",
+            DownloadStatus::Failed { .. } => "failed",
+        }
+    );
     crate::shell::emit_chrome(app, "download-status", status);
 }
 
@@ -175,7 +184,10 @@ pub fn save_cdn_file(app: &AppHandle, url: &str, name: &str) -> Result<(), Strin
             if let Some(status) = begun {
                 publish(&app, &status);
             }
-            let ok = fetch_to(url, &path).await.is_ok();
+            let ok = fetch_to(url, &path)
+                .await
+                .inspect_err(|error| log::warn!("could not save a file: {error}"))
+                .is_ok();
             let ended = state
                 .lock()
                 .ok()

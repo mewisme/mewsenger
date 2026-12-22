@@ -69,6 +69,20 @@ fn name_like(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
 }
 
+/// The page features that say when they give up (see 22-ipc.js).
+const FEATURES: [&str; 10] = [
+    "unread",
+    "quick_reply",
+    "translate",
+    "theme",
+    "read_ahead",
+    "download",
+    "reply_click",
+    "typing_privacy",
+    "inbox",
+    "account_name",
+];
+
 /// `value`, when it is one of `known`.
 fn one_of(value: Option<&str>, known: &[&'static str]) -> Option<&'static str> {
     value.and_then(|value| known.iter().find(|k| **k == value).copied())
@@ -86,6 +100,11 @@ fn page_event(what: &str, feature: Option<&str>, code: Option<&str>) -> Option<E
         "dom_mismatch" => {
             Some(Event::failure("page.dom_mismatch").feature(one_of(feature, &PROBES)?))
         }
+        "feature_failed" => Some(
+            Event::failure("action.failed")
+                .feature(one_of(feature, &FEATURES)?)
+                .code(code.filter(|c| name_like(c))?),
+        ),
         "page_reloaded" => {
             Some(Event::failure("page.reloaded").code(one_of(code, &RELOAD_REASONS)?))
         }
@@ -216,11 +235,14 @@ mod tests {
         .is_some());
         assert!(page_event("dom_mismatch", Some("composer"), None).is_some());
         assert!(page_event("page_reloaded", None, Some("slept")).is_some());
+        assert!(page_event("feature_failed", Some("theme"), Some("TypeError")).is_some());
         for (what, feature, code) in [
             ("hook_failed", Some("a b"), Some("no-match")),
             ("hook_failed", Some("x"), Some("free text")),
             ("dom_mismatch", Some("something"), None),
             ("page_reloaded", None, Some("because")),
+            ("feature_failed", Some("theme"), Some("free text")),
+            ("feature_failed", Some("anything"), Some("Error")),
             ("other", None, None),
         ] {
             assert!(page_event(what, feature, code).is_none(), "{what}");

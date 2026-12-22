@@ -60,7 +60,7 @@ async function pumpReplies() {
     for (const [thread, items] of replyQueue) {
       while (items.length) {
         const item = items.shift();
-        try { await runReply(item); } catch { reportReply(item.nonce, false, 'error'); }
+        try { await runReply(item); } catch (error) { pageFailed('quick_reply', error); reportReply(item.nonce, false, 'error'); }
       }
       replyQueue.delete(thread);
     }

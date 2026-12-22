@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { Maximize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";

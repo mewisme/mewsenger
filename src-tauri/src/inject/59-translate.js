@@ -291,6 +291,8 @@ async function trPress(target = trTarget) {
     trApply(target.row, items, await trTranslate(items));
   } catch (error) {
     failure = typeof error === 'string' ? error : error?.message || 'translation failed';
+    // A refusal from the app is logged there; this is the page's own failing.
+    if (typeof error !== 'string') pageFailed('translate', error);
   }
   trBusy = false;
   if (failure) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";

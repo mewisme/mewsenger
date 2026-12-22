@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-log-view-error"
+description = "Enables the log_view_error command without any pre-configured scope."
+commands.allow = ["log_view_error"]
+
+[[permission]]
+identifier = "deny-log-view-error"
+description = "Denies the log_view_error command without any pre-configured scope."
+commands.deny = ["log_view_error"]

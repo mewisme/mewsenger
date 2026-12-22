@@ -103,5 +103,5 @@ document.addEventListener('dblclick', (event) => {
   if (!row || !isEmptySpaceClick(row, event.clientX, event.clientY)) return;
   event.preventDefault();
   window.getSelection?.()?.removeAllRanges?.();
-  replyToRow(row).catch(() => {});
+  replyToRow(row).catch((error) => pageFailed('reply_click', error));
 }, true);

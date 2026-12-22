@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { useT } from "@/i18n";
 import type { UpdateState } from "@/ui/status-types";

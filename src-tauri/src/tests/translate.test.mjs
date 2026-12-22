@@ -27,6 +27,7 @@ function load(prefs, invoke) {
   const { window } = dom;
   open.push(window);
   window.__MEW_PREFS = prefs;
+  window.pageFailed = () => {};
   const calls = [];
   window.__TAURI_INTERNALS__ = { invoke: async (command, args) => { calls.push([command, [...args.texts]]); return invoke(args.texts); } };
   window.eval(`(() => {\n${['24-dom.js', '26-prefs.js', '59-translate.js'].map(part).join('\n')}\n})();`);

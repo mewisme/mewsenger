@@ -42,6 +42,9 @@ pub fn start(app: &AppHandle) {
                 };
                 let now = away(stay_unseen, looking_at.as_deref(), account);
                 let before = told.insert(label.clone(), now).unwrap_or(false);
+                if now != before {
+                    log::info!("{account} is told it is away: {now}");
+                }
                 if now || before {
                     let _ = webview.eval(format!(
                         "window.__mewSetAway && window.__mewSetAway({now});"

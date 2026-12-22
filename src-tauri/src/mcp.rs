@@ -387,8 +387,15 @@ impl ServerHandler for Handler {
     ) -> Result<CallToolResponse, McpError> {
         let arguments = request.arguments.unwrap_or_default();
         let result = match mcp_tools::call(&self.app, &request.name, arguments).await {
-            Ok(value) => CallToolResult::structured(value),
-            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+            Ok(value) => {
+                log::info!("tool {} done", mcp_tools::known_name(&request.name));
+                CallToolResult::structured(value)
+            }
+            Err(message) => {
+                // The message may quote a chat, so only the tool is named.
+                log::warn!("tool {} failed", mcp_tools::known_name(&request.name));
+                CallToolResult::error(vec![ContentBlock::text(message)])
+            }
         };
         Ok(result.into())
     }
@@ -476,6 +483,7 @@ pub fn sync(app: &AppHandle) {
     if !want {
         if let Some(stop) = mcp.stop.take() {
             stop();
+            log::info!("the MCP server is switched off");
             mcp.port = None;
             write_info(app, &mcp);
         }
@@ -520,6 +528,7 @@ pub fn sync(app: &AppHandle) {
             },
         };
         let port = listener.local_addr().ok().map(|address| address.port());
+        log::info!("the MCP server is listening");
         if let Some(state) = app.try_state::<Mutex<Mcp>>() {
             if let Ok(mut mcp) = state.lock() {
                 // Switched off while the port was being taken.

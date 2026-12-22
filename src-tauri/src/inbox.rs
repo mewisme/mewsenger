@@ -727,6 +727,7 @@ pub fn changed(app: &AppHandle) {
 /// The main window was closed into chat heads: the bubbles stay up, with one
 /// that brings the window back.
 pub fn enter_heads_mode(app: &AppHandle) {
+    log::info!("chat heads mode on");
     HEADS_MODE.store(true, Ordering::Release);
     crate::resume::remember(app, crate::resume::Last::Heads);
     sync_heads(app);

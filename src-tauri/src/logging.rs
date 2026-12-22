@@ -4,7 +4,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Mutex, OnceLock,
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -97,6 +100,47 @@ pub fn init(app: &AppHandle) {
     if let Err(error) = app.plugin(plugin) {
         eprintln!("could not start the log: {error}");
     }
+}
+
+/// Reads and per-message traffic, which would push everything else out of a
+/// log of this size.
+fn is_noisy(command: &str) -> bool {
+    command.starts_with("get_")
+        || command.starts_with("list_")
+        || matches!(
+            command,
+            "notification_event" | "translate_text" | "end_peek" | "mcp_info" | "log_view_error"
+        )
+}
+
+/// Notes that a view asked for something, so every feature that goes through a
+/// command shows in the log without saying anything of its own.
+pub fn command(command: &str, view: &str) {
+    if !is_noisy(command) {
+        log::info!("command {command} from {view}");
+    }
+}
+
+/// How many view errors one run keeps.
+const MAX_VIEW_ERRORS: u32 = 100;
+static VIEW_ERRORS: AtomicU32 = AtomicU32::new(0);
+
+/// What a local view failed at: a command that was refused, or its own script.
+#[tauri::command]
+pub fn log_view_error(webview: tauri::Webview, what: String, detail: String) -> Result<(), String> {
+    if webview.label().starts_with("messenger-") {
+        return Err("local view required".into());
+    }
+    if VIEW_ERRORS.fetch_add(1, Ordering::Relaxed) < MAX_VIEW_ERRORS {
+        let clip = |text: &str| text.chars().take(120).collect::<String>();
+        log::warn!(
+            "view {} failed: {} {}",
+            webview.label(),
+            clip(&what),
+            clip(&detail)
+        );
+    }
+    Ok(())
 }
 
 /// The newest log files, newest first.

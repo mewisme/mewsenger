@@ -75,6 +75,7 @@ fn main() {
             "create_report",
             "save_report",
             "send_report",
+            "log_view_error",
         ]),
     ))
     .expect("could not prepare Tauri application");

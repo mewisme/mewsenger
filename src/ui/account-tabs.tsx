@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@/lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { Plus, Settings, X } from "lucide-react";
 import { cn } from "@/lib/utils";

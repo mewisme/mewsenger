@@ -24,6 +24,7 @@ function setup({ fetchResult } = {}) {
     },
     Element,
     send: (event) => sent.push(event),
+    pageFailed() {},
     window: { addEventListener() {} },
     navigator: { language: 'en-US' },
     innerWidth: 1000,

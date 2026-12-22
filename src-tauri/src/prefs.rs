@@ -516,6 +516,7 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
         "could not save preferences".to_string()
     })?;
     *guard = next;
+    log::info!("preference {key} = {value}");
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
     crate::mcp::publish(crate::mcp::Event::Preferences);
@@ -565,6 +566,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
         "could not save preferences".to_string()
     })?;
     *guard = next;
+    log::info!("preference {key} = {value}");
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
     crate::mcp::publish(crate::mcp::Event::Preferences);
@@ -594,6 +596,7 @@ pub fn set_ring(app: &AppHandle, ring: Ring) -> Result<Prefs, String> {
         "could not save preferences".to_string()
     })?;
     *guard = next;
+    log::info!("preference heads_ring changed");
     drop(guard);
     let _ = app.emit_to("settings", "prefs-changed", next);
     crate::mcp::publish(crate::mcp::Event::Preferences);

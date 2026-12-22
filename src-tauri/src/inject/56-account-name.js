@@ -39,7 +39,7 @@ async function reportAccount() {
   return true;
 }
 (function pollAccount(tries = 0) {
-  reportAccount().catch(() => false).then((found) => {
+  reportAccount().catch((error) => { pageFailed('account_name', error); return false; }).then((found) => {
     setTimeout(() => pollAccount(tries + 1), found ? (reportedPicture ? 60000 : 8000) : tries < 40 ? 1500 : 30000);
   });
 })();

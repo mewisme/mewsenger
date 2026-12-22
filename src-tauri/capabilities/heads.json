@@ -13,6 +13,7 @@
     "allow-dismiss-head",
     "allow-heads-action",
     "allow-end-peek",
-    "allow-get-motion"
+    "allow-get-motion",
+    "allow-log-view-error"
   ]
 }

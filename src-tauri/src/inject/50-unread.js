@@ -44,7 +44,8 @@ async function refreshDatabaseUnread(changed) {
   try {
     next = await fbData.unreadThreadIds();
     databaseCheckedAt = Date.now() + REFRESH_MS;
-  } catch {
+  } catch (error) {
+    pageFailed('unread', error);
     databaseCheckedAt = Date.now() + RETRY_MS;
   } finally {
     databaseChecking = false;

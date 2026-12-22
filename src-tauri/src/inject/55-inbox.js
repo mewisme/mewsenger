@@ -174,5 +174,5 @@ function reportInbox(threads) {
     return;
   }
   inboxNextAt = Date.now() + INBOX_EVERY_MS;
-  void sendInbox(threads).catch(() => {});
+  void sendInbox(threads).catch((error) => pageFailed('inbox', error));
 }

@@ -27,6 +27,7 @@
     "allow-get-update-state",
     "allow-check-update",
     "allow-install-update",
-    "allow-get-motion"
+    "allow-get-motion",
+    "allow-log-view-error"
   ]
 }

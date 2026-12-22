@@ -53,8 +53,9 @@ const mewTheme = (() => {
       else darkMode?.saveDarkModeSetting?.(want, { onRevert() {} });
       stale = !live;
       applied = want;
-    } catch {
+    } catch (error) {
       // Facebook changed the modules; the page keeps the look it has.
+      pageFailed('theme', error);
     }
   };
 

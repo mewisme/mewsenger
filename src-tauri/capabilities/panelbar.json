@@ -8,6 +8,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-panel-action",
-    "allow-get-motion"
+    "allow-get-motion",
+    "allow-log-view-error"
   ]
 }

@@ -168,6 +168,14 @@ fn attachment(app: &AppHandle, path: &str) -> Result<(String, &'static str, Stri
     ))
 }
 
+/// The tool asked for, when it is one of ours; a client chooses the text.
+pub fn known_name(name: &str) -> &'static str {
+    TOOLS
+        .iter()
+        .find(|tool| tool.name == name)
+        .map_or("unknown", |tool| tool.name)
+}
+
 const TOOLS: &[Def] = &[
     Def { name: "get_status", tier: Tier::Read, description: "App version, which permissions are on, unread count, the account on screen.", props: &[], required: &[] },
     Def { name: "list_accounts", tier: Tier::Read, description: "The accounts, which have a tab and which one is shown.", props: &[], required: &[] },

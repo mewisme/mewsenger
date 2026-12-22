@@ -84,7 +84,7 @@ if (nativeSocketSend) WebSocket.prototype.send = function (data) {
     else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   }
   let edited = null;
-  try { edited = bytes && editFrame(bytes); } catch { edited = null; }
+  try { edited = bytes && editFrame(bytes); } catch (error) { pageFailed('typing_privacy', error); edited = null; }
   return nativeSocketSend.call(this, edited || data);
 };
 // Requests to the worker are batches: [{type: 'request', content: {name, arg}}].
