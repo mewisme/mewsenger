@@ -53,3 +53,7 @@ tauri-plugin-positioner = "2.4.0"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Security", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows = { version = "0.62", features = ["UI_ViewManagement", "UI_Notifications", "Data_Xml_Dom", "Foundation", "Foundation_Collections"] }
 webview2-com = "0.39"
+
+# Zopfli is very slow unoptimised, and report tests and dev runs use it.
+[profile.dev.package.zopfli]
+opt-level = 3

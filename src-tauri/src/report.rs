@@ -23,9 +23,13 @@ use crate::{
 };
 
 pub const UPLOAD_URL: Option<&str> = option_env!("MEWSENGER_DIAGNOSTICS_URL");
-/// Limits of the service that receives reports.
-const MAX_ZIP: usize = 2 * 1024 * 1024;
-const MAX_ENTRY: usize = 2 * 1024 * 1024;
+/// The most of one file the service that receives reports will take; it reads
+/// entries on a small CPU allowance. Two logs this size stay far below its
+/// limit on the whole zip.
+const MAX_ENTRY: usize = 512 * 1024;
+/// Zopfli with 15 rounds (the level counts them from 9): the smallest zip for
+/// a second or so of work; more rounds gain next to nothing.
+const COMPRESSION: i64 = 24;
 const MAX_DESCRIPTION: usize = 4000;
 
 static UNCLEAN: AtomicBool = AtomicBool::new(false);
@@ -109,7 +113,9 @@ fn manifest(snapshot: &Snapshot, files: &[File]) -> Result<String, String> {
 
 fn zip(manifest: &str, files: &[File]) -> Result<Vec<u8>, String> {
     let fail = |_| "could not build the report".to_string();
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .compression_level(Some(COMPRESSION));
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     let entries = std::iter::once(("manifest.json", manifest))
         .chain(files.iter().map(|file| (file.path, file.data.as_str())));
@@ -122,7 +128,7 @@ fn zip(manifest: &str, files: &[File]) -> Result<Vec<u8>, String> {
     Ok(writer.finish().map_err(fail)?.into_inner())
 }
 
-/// The zip and its manifest, with the oldest log lines dropped until it fits.
+/// The zip and its manifest.
 fn build(snapshot: &Snapshot, description: &str) -> Result<(Vec<u8>, String), String> {
     let mut files = snapshot.files.clone();
     let description: String = description.trim().chars().take(MAX_DESCRIPTION).collect();
@@ -133,21 +139,15 @@ fn build(snapshot: &Snapshot, description: &str) -> Result<(Vec<u8>, String), St
             truncated: false,
         });
     }
-    loop {
-        let manifest = manifest(snapshot, &files)?;
-        let bytes = zip(&manifest, &files)?;
-        if bytes.len() <= MAX_ZIP {
-            return Ok((bytes, manifest));
-        }
-        let largest = files
-            .iter_mut()
-            .filter(|file| file.path.starts_with("logs/") && !file.data.is_empty())
-            .max_by_key(|file| file.data.len())
-            .ok_or("the report is too large")?;
-        let keep = tail(&largest.data, largest.data.len() / 2).0.len();
-        largest.data.drain(..largest.data.len() - keep);
-        largest.truncated = true;
-    }
+    let manifest = manifest(snapshot, &files)?;
+    Ok((zip(&manifest, &files)?, manifest))
+}
+
+/// Compressing hard takes a while, so off the async threads.
+async fn pack(snapshot: Snapshot, description: String) -> Result<(Vec<u8>, String), String> {
+    tauri::async_runtime::spawn_blocking(move || build(&snapshot, &description))
+        .await
+        .map_err(|_| "could not build the report")?
 }
 
 fn state_json(app: &AppHandle) -> Result<String, String> {
@@ -331,21 +331,8 @@ pub struct Preview {
 #[tauri::command]
 pub async fn create_report(app: AppHandle, webview: Webview) -> Result<Preview, String> {
     allowed(&webview)?;
-    let mut taken = snapshot(&app)?;
-    let (bytes, manifest) = build(&taken, "")?;
-    // What had to be dropped to fit is dropped from the preview too.
-    let listed: serde_json::Value =
-        serde_json::from_str(&manifest).map_err(|_| "could not build the report")?;
-    for file in &mut taken.files {
-        let entry = listed["files"]
-            .as_array()
-            .and_then(|files| files.iter().find(|entry| entry["path"] == file.path));
-        if let Some(entry) = entry {
-            let size = entry["bytes"].as_u64().unwrap_or(0) as usize;
-            file.data.drain(..file.data.len().saturating_sub(size));
-            file.truncated = entry["truncated"] == true;
-        }
-    }
+    let taken = snapshot(&app)?;
+    let (bytes, manifest) = pack(taken.clone(), String::new()).await?;
     let files = std::iter::once(("manifest.json", manifest.as_str(), false))
         .chain(
             taken
@@ -376,7 +363,7 @@ pub async fn save_report(
     description: String,
 ) -> Result<bool, String> {
     allowed(&webview)?;
-    let (bytes, _) = build(&held()?, &description)?;
+    let (bytes, _) = pack(held()?, description).await?;
     let name = format!(
         "mewsenger-report-{}.zip",
         chrono::Local::now().format("%Y%m%d-%H%M")
@@ -472,8 +459,9 @@ pub async fn send_report(webview: Webview, description: String) -> Result<Sent, 
     allowed(&webview)?;
     let base = UPLOAD_URL.ok_or("sending is not available")?;
     let snapshot = held()?;
-    let (bytes, _) = build(&snapshot, &description)?;
-    let report_id = upload(base, &snapshot.bundle_id, bytes)
+    let bundle_id = snapshot.bundle_id.clone();
+    let (bytes, _) = pack(snapshot, description).await?;
+    let report_id = upload(base, &bundle_id, bytes)
         .await
         .inspect_err(|code| log::warn!("could not send the report: {code}"))?;
     telemetry::record(Event::new("report.sent").report(report_id.clone()));
@@ -533,18 +521,27 @@ mod tests {
     }
 
     #[test]
-    fn a_log_too_large_to_send_loses_its_oldest_lines() {
-        let mut log = noise(5 * 1024 * 1024);
+    fn an_oversized_log_keeps_its_newest_whole_lines() {
+        let mut log = noise(MAX_ENTRY);
         log.push_str("newest line\n");
-        let (bytes, manifest) = build(&snapshot(log), "").unwrap();
-        assert!(bytes.len() <= MAX_ZIP);
-        let value: serde_json::Value = serde_json::from_str(&manifest).unwrap();
-        assert_eq!(value["files"][0]["truncated"], true);
-        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
-        let mut kept = String::new();
-        std::io::Read::read_to_string(&mut archive.by_name("logs/app.log").unwrap(), &mut kept)
-            .unwrap();
+        let (kept, truncated) = tail(&log, MAX_ENTRY);
+        assert!(truncated && kept.len() <= MAX_ENTRY);
         assert!(kept.ends_with("newest line\n"));
+        assert!(log[..log.len() - kept.len()].ends_with('\n'));
+    }
+
+    /// The service refuses a zip over 2 MiB; the largest report stays under it
+    /// even when its text hardly compresses.
+    #[test]
+    fn the_largest_report_fits_the_upload_limit() {
+        let mut taken = snapshot(noise(MAX_ENTRY));
+        taken.files.push(File {
+            path: "logs/app.1.log",
+            data: noise(MAX_ENTRY),
+            truncated: false,
+        });
+        let (bytes, _) = build(&taken, &"é".repeat(MAX_DESCRIPTION)).unwrap();
+        assert!(bytes.len() < 2 * 1024 * 1024);
     }
 
     #[test]

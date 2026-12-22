@@ -13,7 +13,7 @@ use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 
 const FILE_NAME: &str = "mewsenger";
 /// One file of this size is kept besides the one being written.
-const MAX_FILE: u128 = 1024 * 1024;
+const MAX_FILE: u128 = 512 * 1024;
 
 pub fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
