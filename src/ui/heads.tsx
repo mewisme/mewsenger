@@ -45,9 +45,11 @@ function CountBadge({ count, colors, size }: { count: number; colors: BadgeColor
 /** A press that moves drags the window; a press that stays is a click. */
 function usePressOrDrag(onClick: () => void, beforeDrag?: () => Promise<unknown>) {
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  const lastPointer = useRef(0);
   return {
     onPointerDown(event: React.PointerEvent<HTMLElement>) {
       if (event.button !== 0) return;
+      lastPointer.current = Date.now();
       event.currentTarget.setPointerCapture(event.pointerId);
       press.current = { x: event.clientX, y: event.clientY, dragging: false };
     },
@@ -67,18 +69,22 @@ function usePressOrDrag(onClick: () => void, beforeDrag?: () => Promise<unknown>
     onPointerUp() {
       const start = press.current;
       press.current = null;
+      lastPointer.current = Date.now();
       if (start && !start.dragging) onClick();
     },
     onPointerCancel() { press.current = null; },
-    // Enter and Space on the focused button: a pointer click has a detail of 1 and went the other way.
+    // Enter and Space on the focused button. Some pointers (touch, pen, remote input) also send a
+    // click with no detail after the press that already acted: that one is not a key.
     onClick(event: React.MouseEvent<HTMLElement>) {
-      if (event.detail === 0) onClick();
+      if (event.detail === 0 && Date.now() - lastPointer.current > KEY_AFTER_POINTER_MS) onClick();
     },
   };
 }
 
+const KEY_AFTER_POINTER_MS = 1000;
+
 const CLOSE_BUTTON =
-  "absolute -left-1 -top-1 hidden size-5 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground focus-visible:flex group-hover:flex group-focus-within:flex";
+  "absolute -left-1 -top-1 hidden size-5 items-center justify-center rounded-full bg-background text-muted-foreground shadow ring-1 ring-border hover:text-foreground focus-visible:flex group-hover:flex group-has-[:focus-visible]:flex";
 
 /** One bubble: the chat's avatar, and a close button that shows on hover. */
 function Head({ entry, multiAccount, size, ring, badge, counted, peeking, open, beforeDrag }: {

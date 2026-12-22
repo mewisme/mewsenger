@@ -141,3 +141,12 @@ test("Enter or Space on a focused head opens its panel, and a mouse click is not
   fireEvent.click(head, { detail: 1 });
   expect(runtime.invoke).not.toHaveBeenCalledWith("open_panel", expect.anything());
 });
+
+test("a click with no detail right after a press is the same click, not a key: the panel is asked for once", async () => {
+  show(view([entry("1")]));
+  render(<Heads />);
+  const head = await screen.findByRole("button", { name: /Open chat with Chat 1/ });
+  press(head);
+  fireEvent.click(head, { detail: 0 });
+  expect(runtime.invoke.mock.calls.filter(([command]) => command === "open_panel").length).toBe(1);
+});
