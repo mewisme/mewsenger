@@ -264,7 +264,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         (crate::panel::PANEL, WindowEvent::Focused(false)) => {
             let app = window.app_handle().clone();
             if crate::prefs::current(&app).heads_panel_close_on_blur {
-                std::thread::spawn(move || crate::panel::close(&app));
+                std::thread::spawn(move || crate::panel::blurred(&app));
             }
             return;
         }

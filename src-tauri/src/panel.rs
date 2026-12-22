@@ -25,6 +25,8 @@ const BAR_H: f64 = 32.0;
 /// that much taller than the panel, so the empty strip falls outside it.
 const PAGE_OVERHANG: f64 = 32.0;
 const PANEL_GAP: f64 = 8.0;
+/// How long focus may take to land after it left one view.
+const BLUR_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The chat in the panel (account, thread).
 static OPEN: Mutex<Option<(String, String)>> = Mutex::new(None);
@@ -318,6 +320,38 @@ pub fn close(app: &AppHandle) {
     }
     wait_gone(app);
     inbox::changed(app);
+}
+
+/// The panel was told it lost the focus. Tauri says so too when the focus only
+/// moves between the panel's own views (the page came from the main window and
+/// still reports to that window's focus record), so the window in front decides.
+pub fn blurred(app: &AppHandle) {
+    std::thread::sleep(BLUR_SETTLE);
+    if !in_front(app) {
+        let _one_at_a_time = BUSY.lock();
+        close(app);
+    }
+}
+
+/// Whether the window in front is the panel or a dialog it owns. With no window
+/// in front at all the focus is still on its way, which is not a click elsewhere.
+#[cfg(windows)]
+fn in_front(app: &AppHandle) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetForegroundWindow, GA_ROOTOWNER,
+    };
+    let Some(hwnd) = app.get_window(PANEL).and_then(|window| window.hwnd().ok()) else {
+        return false;
+    };
+    // SAFETY: both calls only read; a null or gone handle gives null.
+    let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
+    front.is_null() || std::ptr::eq(front, hwnd.0 as _)
+}
+
+#[cfg(not(windows))]
+fn in_front(app: &AppHandle) -> bool {
+    app.get_window(PANEL)
+        .is_some_and(|window| window.is_focused().unwrap_or(false))
 }
 
 /// Destroying a window is asynchronous: a new panel made under the same label
