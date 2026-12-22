@@ -2,6 +2,21 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.4.1](https://github.com/mewisme/mewsenger/compare/v0.4.0...v0.4.1) - 2026-12-22
+
+### Bug fixes
+
+- **heads:** a press that already acted is not acted on again, and the close button no longer stays after a click ([088d506](https://github.com/mewisme/mewsenger/commit/088d506))
+
+### Documentation
+
+- **inject:** list the page script parts that were missing ([6fab7fd](https://github.com/mewisme/mewsenger/commit/6fab7fd))
+- **readme:** rewrite and cover chat heads, translate, hotkey and update modes ([f6c88d8](https://github.com/mewisme/mewsenger/commit/f6c88d8))
+
+### Maintenance
+
+- verify on Windows only ([deb421e](https://github.com/mewisme/mewsenger/commit/deb421e))
+
 ## [0.4.0](https://github.com/mewisme/mewsenger/compare/v0.3.0...v0.4.0) - 2026-12-21
 
 ### Features
