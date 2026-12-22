@@ -102,25 +102,6 @@ pub fn init(app: &AppHandle) {
     }
 }
 
-/// Reads and per-message traffic, which would push everything else out of a
-/// log of this size.
-fn is_noisy(command: &str) -> bool {
-    command.starts_with("get_")
-        || command.starts_with("list_")
-        || matches!(
-            command,
-            "notification_event" | "translate_text" | "end_peek" | "mcp_info" | "log_view_error"
-        )
-}
-
-/// Notes that a view asked for something, so every feature that goes through a
-/// command shows in the log without saying anything of its own.
-pub fn command(command: &str, view: &str) {
-    if !is_noisy(command) {
-        log::info!("command {command} from {view}");
-    }
-}
-
 /// How many view errors one run keeps.
 const MAX_VIEW_ERRORS: u32 = 100;
 static VIEW_ERRORS: AtomicU32 = AtomicU32::new(0);

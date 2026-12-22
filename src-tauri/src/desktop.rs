@@ -149,7 +149,6 @@ pub(crate) fn activate_toast(app: &AppHandle, account: &str, notification_id: i3
 }
 
 fn dispatch(app: &AppHandle, id: &str) {
-    log::info!("menu {id}");
     if let Some(account) = id.strip_prefix("open-account-") {
         open_account(app, account);
         return;

@@ -196,7 +196,6 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
     let Some(url) = notifications::thread_url(thread) else {
         return;
     };
-    log::info!("panel opens a chat of {account}");
     let title = inbox::chat_title(app, account, thread).unwrap_or_default();
     let Some(webview) = app.get_webview(&accounts::remote_label(account)) else {
         // The account's page is gone: the full window is the only place left.
@@ -300,7 +299,6 @@ pub fn close(app: &AppHandle) {
     let Some((account, _)) = open_chat() else {
         return;
     };
-    log::info!("panel closes");
     crate::health::panel_closed();
     set_open(None);
     if let Ok(mut placed) = PLACED_BESIDE.lock() {

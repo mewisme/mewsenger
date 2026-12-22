@@ -55,15 +55,6 @@ fn finished(state: &mut DownloadState, path: Option<PathBuf>, success: bool) -> 
 }
 
 fn publish<R: Runtime>(app: &AppHandle<R>, status: &DownloadStatus) {
-    // The file's name is the user's; only how it went is kept.
-    log::info!(
-        "download {}",
-        match status {
-            DownloadStatus::Downloading { .. } => "started",
-            DownloadStatus::Done { .. } => "finished",
-            DownloadStatus::Failed { .. } => "failed",
-        }
-    );
     crate::shell::emit_chrome(app, "download-status", status);
 }
 

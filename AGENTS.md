@@ -37,12 +37,11 @@ Mewsenger: Windows-first Tauri 2 desktop client wrapping Messenger Web (multi-ac
 - `.cm/` plans are managed externally; do not edit. `docs/ROADMAP.md` is editable.
 
 ## Logging
-Every feature must leave a trace a bug report can be read from. The log is `%LOCALAPPDATA%/com.mew.mewsenger/logs/mewsenger.log` (two files of 512 KB); it is sent with reports, so keep it small and free of anything personal.
+Only failures are logged, for telemetry and diagnostics; normal activity is not (the one exception is the "started" line that separates runs). Every feature's failures must be in it. The log is `%LOCALAPPDATA%/com.mew.mewsenger/logs/mewsenger.log` (two files of 512 KB); it is sent with reports, so keep it small and free of anything personal.
 - **Never log** message text, names, chat or account titles, thread or message ids, URLs, file names or paths, tokens, or a panic or script error message. Account ids (`a1`), view labels, enum values, counts and fixed codes are fine. `logging::redact` is a safety net, not permission.
-- **Commands** are logged by the `invoke_handler` wrapper in `lib.rs` (`command <name> from <view>`). Reads (`get_*`, `list_*`) and per-message traffic are left out in `logging::command`; add to that list only for something called continuously.
 - **Views** call `invoke` from `@/lib/ipc`, never from `@tauri-apps/api/core`: it logs refused commands. `main.tsx` logs uncaught, promise and React render errors through `log_view_error`.
-- **Background features** (tray, updater, downloads, panel, heads, presence, MCP, notifications) say what they did with `log::info!` at the point where it happens, and `log::warn!` with the reason when it fails. Do not ignore a `Result` that the user would notice failing.
-- **Failures worth counting** also go through `telemetry::record` (logs locally, sends only with consent; once per distinct event per run).
+- **Rust** logs `log::warn!` with the reason where something fails; no `log::info!` for what worked. Do not ignore a `Result` that the user would notice failing. Refused page events are logged by `notification_event`.
+- **Failures worth counting** also go through `telemetry::record` (logs failures locally, sends only with consent; once per distinct event per run).
 - **Messenger page parts** cannot write the log. Where a part catches an error that costs the user a feature, call `pageFailed('<feature>', error)` (`22-ipc.js`) and add the feature to `FEATURES` in `health.rs`; hooks and DOM probes report through `30-fb-modules.js` and `99-diagnostics.js`. Only the error's name leaves the page.
 - A new local view needs `allow-log-view-error` in its capability.
 

@@ -81,8 +81,14 @@ pub fn mcp_stdio_requested() -> Option<i32> {
 
 pub fn run() {
     logging::hook_panics();
-    let commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
-        Box::new(tauri::generate_handler![
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            desktop::show_main(app);
+        }))
+        .manage(std::sync::Mutex::new(notifications::Registry::default()))
+        .manage(std::sync::Mutex::new(downloads::DownloadState::default()))
+        .manage(std::sync::Mutex::new(inbox::Inbox::default()))
+        .invoke_handler(tauri::generate_handler![
             notifications::notification_event,
             notifications::test_notification,
             shell::show_settings,
@@ -126,22 +132,7 @@ pub fn run() {
             report::save_report,
             report::send_report,
             logging::log_view_error
-        ]);
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            log::info!("started again while running");
-            desktop::show_main(app);
-        }))
-        .manage(std::sync::Mutex::new(notifications::Registry::default()))
-        .manage(std::sync::Mutex::new(downloads::DownloadState::default()))
-        .manage(std::sync::Mutex::new(inbox::Inbox::default()))
-        .invoke_handler(move |invoke| {
-            logging::command(
-                invoke.message.command(),
-                invoke.message.webview_ref().label(),
-            );
-            commands(invoke)
-        })
+        ])
         .on_window_event(|window, event| {
             desktop::on_window_event(window, event);
             if matches!(
@@ -208,7 +199,6 @@ pub fn run() {
                 .restore_last_view
                 .then(|| resume::saved(app.handle()))
                 .flatten();
-            log::info!("starting with tray {tray}, minimized {started_hidden}");
             let show = match left {
                 Some(resume::Last::Window) => true,
                 // The heads are the way back in; the tray needs to exist for the last one.

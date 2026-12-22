@@ -29,7 +29,6 @@ pub fn remember(app: &AppHandle, last: Last) {
         return;
     }
     *now = Some(last);
-    log::info!("left at {last:?}");
     let Some(path) = path(app) else {
         return;
     };

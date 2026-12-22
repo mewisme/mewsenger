@@ -228,7 +228,7 @@ fn send(event: Event, anonymous_id: Option<String>) {
             .await
             .and_then(|response| response.error_for_status())
         {
-            log::info!("could not send an event: {}", error.without_url());
+            log::warn!("could not send an event: {}", error.without_url());
         }
     });
 }
@@ -245,9 +245,7 @@ pub fn record(event: Event) {
         }
         (state.saved.consent == Some(true)).then(|| state.saved.anonymous_id.clone())
     };
-    if event.success {
-        log::info!("event {line}");
-    } else {
+    if !event.success {
         log::warn!("event {line}");
     }
     if let Some(anonymous_id) = consented {

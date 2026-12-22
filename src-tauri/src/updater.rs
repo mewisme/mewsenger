@@ -105,7 +105,6 @@ fn transition(app: &AppHandle, state: &Mutex<UpdateState>, result: UpdateResult)
             message: CHECK_FAILED.into(),
         },
     };
-    log::info!("update {}", next.label());
     crate::shell::emit_chrome(app, "update-status", &next);
     let _ = app.emit_to("settings", "update-status", &next);
     next

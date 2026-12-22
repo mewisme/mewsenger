@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{BTreeSet, HashMap, VecDeque},
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -618,6 +618,26 @@ pub fn notification_event(
     prefs: State<'_, Mutex<crate::prefs::Prefs>>,
     event: MessageEvent,
 ) -> Result<(), String> {
+    // The page drops a refusal without a word, so it is noted here; once each,
+    // since a page sends the same event over and over.
+    static NOTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    handle_event(app, webview, registry, prefs, event).inspect_err(|error| {
+        if NOTED
+            .lock()
+            .is_ok_and(|mut noted| noted.insert(error.clone()))
+        {
+            log::warn!("page event refused: {error}");
+        }
+    })
+}
+
+fn handle_event(
+    app: AppHandle,
+    webview: Webview,
+    registry: State<'_, Mutex<Registry>>,
+    prefs: State<'_, Mutex<crate::prefs::Prefs>>,
+    event: MessageEvent,
+) -> Result<(), String> {
     let current = webview.url().map_err(|_| "origin unavailable")?;
     let account = crate::accounts::account_of(webview.label())
         .ok_or("origin not permitted")?
@@ -666,7 +686,6 @@ pub fn notification_event(
             let in_panel = crate::panel::focused_on(&app, &account, thread_id.as_deref());
             let shown = in_panel || crate::accounts::snapshot(&app).shown_account() == account;
             let how = delivery(window_in_use(&app) || in_panel, shown);
-            log::info!("message for {account} announced as {how:?}");
             if how == Delivery::None {
                 return Ok(());
             }
@@ -762,7 +781,6 @@ pub fn notification_event(
             )?;
         }
         MessageEvent::SaveFile { url, name } => {
-            log::info!("page of {account} asks to save a file");
             crate::downloads::save_cdn_file(&app, &url, &name)?;
         }
         MessageEvent::PanelDialog { open } => {
@@ -779,18 +797,14 @@ pub fn notification_event(
         }
         MessageEvent::Shortcut { action } => {
             crate::accounts::shortcut(&app, &action)?;
-            // Only a name the app knows gets this far; the text is the page's.
-            log::info!("page shortcut {action}");
         }
         MessageEvent::Reset => {
-            log::info!("page of {account} reset");
             reset_view_state(&mut registry, &account);
             toast::clear_account(&app, &account);
             crate::inbox::clear_account(&app, &account);
             unread_change = true;
         }
         MessageEvent::ReplyResult { nonce, ok, reason } => {
-            log::info!("quick reply from {account} sent: {ok}");
             safe_string(&nonce, 160).ok_or("invalid reply id")?;
             if let Some(reason) = &reason {
                 safe_string(reason, 40).ok_or("invalid reply reason")?;
