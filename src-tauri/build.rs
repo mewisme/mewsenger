@@ -69,6 +69,12 @@ fn main() {
             "mcp_info",
             "mcp_regenerate_token",
             "translate_text",
+            "get_support_state",
+            "set_telemetry_consent",
+            "dismiss_support_notice",
+            "create_report",
+            "save_report",
+            "send_report",
         ]),
     ))
     .expect("could not prepare Tauri application");

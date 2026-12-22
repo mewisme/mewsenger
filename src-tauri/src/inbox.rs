@@ -546,7 +546,7 @@ fn save_last(app: &AppHandle, last: &HashMap<String, LastChat>) {
         std::fs::rename(&tmp, &path)
     })();
     if let Err(error) = result {
-        eprintln!("could not save the last chats: {error}");
+        log::warn!("could not save the last chats: {error}");
     }
 }
 
@@ -940,7 +940,7 @@ fn sync_heads_now(app: &AppHandle) {
     let window = match local_window(app, HEADS, "heads", (width, height)) {
         Ok(window) => window,
         Err(error) => {
-            eprintln!("could not open the chat heads: {error}");
+            log::warn!("could not open the chat heads: {error}");
             return;
         }
     };
@@ -1190,7 +1190,7 @@ pub fn heads_moved(app: &AppHandle, _position: PhysicalPosition<i32>) {
         let place = (rest.x, rest.y);
         if crate::prefs::current(&app).heads_pos != Some(place) {
             if let Err(error) = crate::prefs::set_heads_pos(&app, place) {
-                eprintln!("could not save the chat heads place: {error}");
+                log::warn!("could not save the chat heads place: {error}");
             }
         }
     });

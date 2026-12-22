@@ -38,7 +38,7 @@ It never reimplements the protocol. There is no proxy, no extra server and no pr
 | **Accounts** | Any number of signed-in accounts as browser-style tabs, each with an isolated login. Drag to reorder, `Ctrl+W` to close. A tab that never signed in is deleted with its profile. |
 | **Notifications** | Native Windows toasts (message preview optional), in-app tab alerts, unread count on the taskbar icon and tray tooltip, per account and in total. Clicking a toast opens that chat; reading it elsewhere clears the toast. |
 | **Chat heads** | Floating bubbles for unread chats while the app is not in front, with a new-message preview, per-chat unread counts and a phone-sized chat panel beside them. |
-| **Privacy** | Hide that you are typing. Stay unseen while you are away. Replace pictures with initials, or cover names, messages and photos for screen sharing. No telemetry. |
+| **Privacy** | Hide that you are typing. Stay unseen while you are away. Replace pictures with initials, or cover names, messages and photos for screen sharing. Usage and error events are opt-in (see [Diagnostics](#diagnostics)). |
 | **Comfort** | Light, dark or system theme that reaches Messenger itself. English and Vietnamese UI. Message translation (Google Translate, opt-in). Resizable panes, photo zoom, double-click to reply, spell check switch, right-click save for attachments. |
 | **Reliability** | Idle tabs give memory back; a stuck or sleeping page reloads itself; top chats are preloaded. |
 | **Desktop** | Tray menu, global show/hide shortcut, launch at login, restore where you left off, animations that follow Windows or your own choice. |
@@ -76,6 +76,13 @@ Closing the window quits the app unless **Close button hides to tray** is on. Do
 | Global shortcut (off by default; `Ctrl+Shift+M`, `Ctrl+Alt+M` or `Ctrl+Shift+Space`) | Show or hide Mewsenger from anywhere |
 
 Settings cover language and theme, window behavior, chat heads, launch at login, privacy switches, accounts, notifications, agents, updates and About.
+
+### Diagnostics
+
+Mewsenger keeps a small local log (addresses, paths and long ids removed). Nothing leaves your computer unless you choose to:
+
+- **Events** (off until you allow them): app version, operating system, error codes and a random install id. Never messages, names, links or files. The storage provider keeps them for 3 months.
+- **Report a problem** (About tab): shows every file first, then saves it or, in release builds, sends it. Sent reports are deleted after about 90 days.
 
 ## Build from source
 

@@ -239,12 +239,16 @@ pub(crate) fn notice(app: &AppHandle, body: &str) {
         .body(body)
         .show()
     {
-        eprintln!("could not show notice: {error}");
+        log::warn!("could not show notice: {error}");
     }
 }
 
 /// Shows one desktop toast: through WinRT where available (so it can be
 /// removed per conversation), otherwise through the notification plugin.
+fn failed(feature: &str) {
+    crate::telemetry::record(crate::telemetry::Event::failure("action.failed").feature(feature));
+}
+
 fn deliver(
     app: &AppHandle,
     account: &str,
@@ -267,7 +271,7 @@ fn deliver(
     }) {
         Ok(()) => return Ok(()),
         Err(error) if error == "unsupported" => {}
-        Err(error) => eprintln!("WinRT toast unavailable, using plugin: {error}"),
+        Err(error) => log::warn!("WinRT toast unavailable, using plugin: {error}"),
     }
     with_sound(app.notification().builder())
         .id(toast_id)
@@ -276,7 +280,8 @@ fn deliver(
         .body(body)
         .show()
         .map_err(|error| {
-            eprintln!("could not show desktop notification: {error}");
+            log::warn!("could not show desktop notification: {error}");
+            failed("toast");
             "native notification unavailable".into()
         })
 }
@@ -422,6 +427,12 @@ pub enum MessageEvent {
     },
     Shortcut {
         action: String,
+    },
+    /// What the page noticed about itself (see health.rs).
+    Diag {
+        what: String,
+        feature: Option<String>,
+        code: Option<String>,
     },
     AccountName {
         name: String,
@@ -590,7 +601,7 @@ fn badge(app: &AppHandle, count: usize) {
             window.set_overlay_icon(Some(unread_icon(count, crate::accent::badge())))
         };
         if let Err(err) = result {
-            eprintln!("could not update taskbar badge: {err}");
+            log::warn!("could not update taskbar badge: {err}");
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -615,6 +626,7 @@ pub fn notification_event(
     if !trusted(&current, webview.label()) || !in_window {
         return Err("origin not permitted".into());
     }
+    crate::health::heard(webview.label());
     let now = Instant::now();
     let mut registry = registry
         .lock()
@@ -782,6 +794,7 @@ pub fn notification_event(
                     clear_thread(&mut registry, &account, &thread);
                     remove_thread_toasts(&app, &account, &thread);
                 } else {
+                    failed("reply");
                     notice(&app, REPLY_FAILED_NOTICE);
                 }
             }
@@ -796,6 +809,13 @@ pub fn notification_event(
                 safe_string(reason, 40).ok_or("invalid request reason")?;
             }
             crate::mcp::page_result(&app, &account, id, ok, data, reason)?;
+        }
+        MessageEvent::Diag {
+            what,
+            feature,
+            code,
+        } => {
+            crate::health::page_diag(&what, feature.as_deref(), code.as_deref())?;
         }
         MessageEvent::Session { state } => {
             let signed_in = parse_session(&state)?;

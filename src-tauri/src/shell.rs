@@ -131,7 +131,7 @@ pub fn queue_resize(app: &AppHandle) {
             LAYOUT_PENDING.store(false, Ordering::Release);
             if let Some(window) = app.get_window("main") {
                 if let Err(error) = resize(&window) {
-                    eprintln!("could not resize Messenger views: {error}");
+                    log::warn!("could not resize Messenger views: {error}");
                 }
             }
         });
@@ -240,7 +240,12 @@ fn remote_builder(app: &AppHandle, account: &str) -> WebviewBuilder<tauri::Wry> 
         .initialization_script(crate::INJECT_SCRIPT)
         // The creation-time choices go stale once a setting changes; a reload
         // runs that script again, so hand the page the current ones.
-        .on_page_load(move |webview, _| {
+        .on_page_load(move |webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Finished
+                && crate::site::current().is_app_origin(payload.url())
+            {
+                crate::health::page_loaded(webview.label());
+            }
             let prefs = crate::prefs::current(&page_app);
             let _ = webview.eval(crate::prefs::page_script(&prefs));
             crate::prefs::apply_webview_theme(&webview, prefs.theme);
@@ -274,7 +279,7 @@ fn add_titlebar(window: &Window, config: &Config, width: f64) -> tauri::Result<(
         LogicalSize::new(width, HEADER_HEIGHT),
     );
     if let Err(error) = header {
-        eprintln!("could not initialize custom title bar: {error}");
+        log::warn!("could not initialize custom title bar: {error}");
         // Never leave a frameless window with no visible controls.
         window.set_decorations(true)?;
     }
@@ -321,10 +326,11 @@ fn reconcile(app: &AppHandle) -> tauri::Result<()> {
         })
         .collect::<Vec<_>>();
     for webview in &stale {
+        crate::health::page_closed(webview.label());
         webview.close()?;
     }
     if !wait_until(|| stale.iter().all(|v| main.get_webview(v.label()).is_none())) {
-        eprintln!("closed tabs are still shutting down");
+        log::warn!("closed tabs are still shutting down");
     }
     let missing = config
         .open
@@ -344,11 +350,12 @@ fn reconcile(app: &AppHandle) -> tauri::Result<()> {
     let (width, height) = bounds(&main)?;
     let (header, body_bottom) = vertical_bounds(height, true);
     for id in missing {
-        main.add_child(
+        let page = main.add_child(
             remote_builder(app, id),
             LogicalPosition::new(OFFSCREEN_X, header),
             LogicalSize::new(width, body_bottom - header),
         )?;
+        crate::health::watch(app, &page);
     }
     if overlay {
         add_settings_overlay(&main)?;
@@ -394,7 +401,7 @@ fn spawn_sync(app: &AppHandle, dismiss_settings: bool, after: impl FnOnce() + Se
             }
         }
         if let Err(error) = reconcile(&app) {
-            eprintln!("could not update Messenger tabs: {error}");
+            log::warn!("could not update Messenger tabs: {error}");
         }
         after();
     });
@@ -521,8 +528,11 @@ pub fn apply_layout(app: &AppHandle, show_main: bool) {
             .ok_or(tauri::Error::WindowNotFound)
             .and_then(|main| mount_chrome(&main, &config, show_main))
             .and_then(|()| reconcile(&app));
+        if show_main && result.is_ok() {
+            crate::report::notice(&app);
+        }
         if let Err(error) = result {
-            eprintln!("could not initialize Messenger views: {error}");
+            log::warn!("could not initialize Messenger views: {error}");
             if let Some(window) = app.get_window("main") {
                 let _ = window.set_decorations(true);
                 let _ = window.show();
@@ -610,7 +620,7 @@ pub fn toggle_tab_menu(app: &AppHandle, x: f64) {
             Ok(menu) => {
                 let _ = menu.set_focus();
             }
-            Err(error) => eprintln!("could not open the account menu: {error}"),
+            Err(error) => log::warn!("could not open the account menu: {error}"),
         }
     });
 }
@@ -717,7 +727,7 @@ pub fn open_settings(app: &AppHandle) {
         if settings_overlay(&main).is_none() {
             match add_settings_overlay(&main) {
                 Ok(()) => announce_settings(&app, true, true),
-                Err(error) => eprintln!("could not open settings: {error}"),
+                Err(error) => log::warn!("could not open settings: {error}"),
             }
         }
     });

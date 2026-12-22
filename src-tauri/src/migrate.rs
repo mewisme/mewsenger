@@ -43,7 +43,7 @@ pub fn run(app: &AppHandle) {
             continue;
         };
         if let Err(error) = move_dir(&old, &new) {
-            eprintln!(
+            log::warn!(
                 "could not move {} to {}: {error}",
                 old.display(),
                 new.display()

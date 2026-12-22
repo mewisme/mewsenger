@@ -114,6 +114,7 @@ pub(crate) fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_window(MAIN) {
         show_window(&window);
     }
+    crate::report::notice(app);
 }
 
 /// Brings the main window to the front showing `account`'s tab, opening the
@@ -178,7 +179,7 @@ pub fn sync_accounts_menu(app: &AppHandle) {
             Ok(item) => {
                 let _ = menu.0.append(&item);
             }
-            Err(error) => eprintln!("could not add account menu item: {error}"),
+            Err(error) => log::warn!("could not add account menu item: {error}"),
         }
     }
 }
@@ -201,7 +202,7 @@ pub fn setup(app: &mut App) -> tauri::Result<()> {
             }
         }
     }) {
-        eprintln!("could not register notification actions: {error}");
+        log::warn!("could not register notification actions: {error}");
     }
     let accounts_menu = SubmenuBuilder::with_id(app, "accounts", "Accounts").build()?;
     app.manage(AccountsMenu(accounts_menu.clone()));

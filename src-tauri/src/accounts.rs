@@ -372,7 +372,7 @@ pub fn load(app: &AppHandle) -> Config {
     let stale = config.prune_anonymous();
     if !stale.is_empty() {
         if let Err(error) = save(app, &config) {
-            eprintln!("could not save accounts: {error}");
+            log::warn!("could not save accounts: {error}");
         }
         for id in &stale {
             remove_data_directory(app, id);
@@ -422,7 +422,7 @@ pub fn mutate<T>(
     let mut next = guard.clone();
     let value = change(&mut next)?;
     save(app, &next).map_err(|error| {
-        eprintln!("could not save accounts: {error}");
+        log::warn!("could not save accounts: {error}");
         "could not save accounts".to_string()
     })?;
     *guard = next.clone();
@@ -600,7 +600,7 @@ fn remove_data_directory(app: &AppHandle, id: &str) {
             Ok(()) => return,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
             Err(error) if attempt == 4 => {
-                eprintln!("could not delete account data: {error}");
+                log::warn!("could not delete account data: {error}");
             }
             Err(_) => std::thread::sleep(std::time::Duration::from_millis(200)),
         }

@@ -512,7 +512,7 @@ pub fn set(app: &AppHandle, key: &str, value: bool) -> Result<Prefs, String> {
     let mut guard = state.lock().map_err(|_| "preferences unavailable")?;
     let next = apply(*guard, key, value)?;
     save(app, &next).map_err(|error| {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         "could not save preferences".to_string()
     })?;
     *guard = next;
@@ -561,7 +561,7 @@ pub fn set_choice(app: &AppHandle, key: &str, value: &str) -> Result<Prefs, Stri
         crate::hotkey::apply(app, next.hotkey)?;
     }
     save(app, &next).map_err(|error| {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         "could not save preferences".to_string()
     })?;
     *guard = next;
@@ -590,7 +590,7 @@ pub fn set_ring(app: &AppHandle, ring: Ring) -> Result<Prefs, String> {
     let mut next = *guard;
     next.heads_ring = ring;
     save(app, &next).map_err(|error| {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         "could not save preferences".to_string()
     })?;
     *guard = next;
@@ -681,7 +681,7 @@ pub fn set_theme(app: &AppHandle, value: &str) -> Result<Prefs, String> {
     let mut next = *guard;
     next.theme = theme;
     save(app, &next).map_err(|error| {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         "could not save preferences".to_string()
     })?;
     *guard = next;
@@ -701,7 +701,7 @@ pub fn set_schedule(app: &AppHandle, value: &str) -> Result<Prefs, String> {
     let mut next = *guard;
     next.update_schedule = schedule;
     save(app, &next).map_err(|error| {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         "could not save preferences".to_string()
     })?;
     *guard = next;
@@ -718,7 +718,7 @@ pub fn record_update_check(app: &AppHandle, now: u64) {
     let mut next = *guard;
     next.last_update_check = Some(now);
     if let Err(error) = save(app, &next) {
-        eprintln!("could not save preferences: {error}");
+        log::warn!("could not save preferences: {error}");
         return;
     }
     *guard = next;

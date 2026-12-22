@@ -4,9 +4,11 @@ mod appid;
 mod desktop;
 mod diagnostics;
 mod downloads;
+mod health;
 mod hotkey;
 mod inbox;
 mod links;
+mod logging;
 mod mcp;
 mod mcp_stdio;
 mod mcp_tools;
@@ -16,9 +18,11 @@ mod notifications;
 mod panel;
 mod prefs;
 mod presence;
+mod report;
 mod resume;
 mod shell;
 mod site;
+mod telemetry;
 mod toast;
 mod translate;
 mod updater;
@@ -61,7 +65,7 @@ fn open_popup<R: Runtime>(
     match builder.build() {
         Ok(window) => NewWindowResponse::Create { window },
         Err(err) => {
-            eprintln!("could not open Messenger popup: {err}");
+            log::warn!("could not open Messenger popup: {err}");
             NewWindowResponse::Deny
         }
     }
@@ -76,6 +80,7 @@ pub fn mcp_stdio_requested() -> Option<i32> {
 }
 
 pub fn run() {
+    logging::hook_panics();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             desktop::show_main(app);
@@ -119,7 +124,13 @@ pub fn run() {
             inbox::heads_action,
             mcp::mcp_info,
             mcp::mcp_regenerate_token,
-            translate::translate_text
+            translate::translate_text,
+            report::get_support_state,
+            report::set_telemetry_consent,
+            report::dismiss_support_notice,
+            report::create_report,
+            report::save_report,
+            report::send_report
         ])
         .on_window_event(|window, event| {
             desktop::on_window_event(window, event);
@@ -143,11 +154,14 @@ pub fn run() {
         ))
         .setup(|app| {
             migrate::run(app.handle());
+            logging::init(app.handle());
+            let previous = logging::begin(app.handle());
+            report::init(app.handle(), previous);
             appid::register(app.handle());
             let saved = prefs::load(app.handle());
             prefs::apply_theme(app.handle(), saved.theme);
             if let Err(error) = hotkey::apply(app.handle(), saved.hotkey) {
-                eprintln!("could not register the global shortcut: {error}");
+                log::warn!("could not register the global shortcut: {error}");
             }
             app.manage(std::sync::Mutex::new(saved));
             app.manage(std::sync::Mutex::new(accounts::load(app.handle())));
@@ -170,9 +184,10 @@ pub fn run() {
                 .visible(false)
                 .build()?;
             window.move_window(Position::Center).unwrap();
+            logging::watch_session_end(&window);
             // A missing system tray must never prevent Messenger from starting.
             if let Err(error) = desktop::setup(app) {
-                eprintln!("could not initialize desktop menu/tray: {error}");
+                log::warn!("could not initialize desktop menu/tray: {error}");
             }
             // WebView2 child creation can deadlock from Tauri's synchronous setup
             // and event callbacks; the layout is mounted from a worker.
@@ -204,6 +219,7 @@ pub fn run() {
         .run(|_, event| {
             // An update that was downloaded is installed as the app ends.
             if matches!(event, tauri::RunEvent::Exit) {
+                logging::end();
                 updater::install_staged();
             }
         });

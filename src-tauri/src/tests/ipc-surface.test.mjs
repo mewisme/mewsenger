@@ -48,6 +48,8 @@ test('local views receive exactly the commands they use', () => {
     'allow-open-account', 'allow-mcp-info', 'allow-mcp-regenerate-token',
     'autostart:allow-enable', 'autostart:allow-disable', 'autostart:allow-is-enabled',
     'allow-get-motion',
+    'allow-get-support-state', 'allow-set-telemetry-consent', 'allow-dismiss-support-notice',
+    'allow-create-report', 'allow-save-report', 'allow-send-report',
   ]);
   assert.equal(byId('default'), undefined);
   assert.equal(byId('desktop-capability'), undefined);

@@ -30,6 +30,12 @@
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "allow-get-motion"
+    "allow-get-motion",
+    "allow-get-support-state",
+    "allow-set-telemetry-consent",
+    "allow-dismiss-support-notice",
+    "allow-create-report",
+    "allow-save-report",
+    "allow-send-report"
   ]
 }

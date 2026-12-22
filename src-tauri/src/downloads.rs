@@ -47,6 +47,9 @@ fn finished(state: &mut DownloadState, path: Option<PathBuf>, success: bool) -> 
         }
         DownloadStatus::Done { file_name: name }
     } else {
+        crate::telemetry::record(
+            crate::telemetry::Event::failure("action.failed").feature("download"),
+        );
         DownloadStatus::Failed { file_name: name }
     }
 }

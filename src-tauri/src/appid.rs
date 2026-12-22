@@ -30,7 +30,7 @@ pub fn register(app: &AppHandle) {
     // SAFETY: wide_id is a NUL-terminated UTF-16 string that outlives the call.
     let hr = unsafe { SetCurrentProcessExplicitAppUserModelID(wide_id.as_ptr()) };
     if hr < 0 {
-        eprintln!("could not set AppUserModelID: HRESULT {hr:#x}");
+        log::warn!("could not set AppUserModelID: HRESULT {hr:#x}");
         return;
     }
 
@@ -62,7 +62,7 @@ pub fn register(app: &AppHandle) {
         )
     };
     if status != ERROR_SUCCESS {
-        eprintln!("could not register notification identity: error {status}");
+        log::warn!("could not register notification identity: error {status}");
         return;
     }
 
@@ -82,7 +82,7 @@ pub fn register(app: &AppHandle) {
             )
         };
         if status != ERROR_SUCCESS {
-            eprintln!("could not write notification identity value: error {status}");
+            log::warn!("could not write notification identity value: error {status}");
         }
     };
     set("DisplayName", &name);

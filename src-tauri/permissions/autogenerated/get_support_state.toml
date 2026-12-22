@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-support-state"
+description = "Enables the get_support_state command without any pre-configured scope."
+commands.allow = ["get_support_state"]
+
+[[permission]]
+identifier = "deny-get-support-state"
+description = "Denies the get_support_state command without any pre-configured scope."
+commands.deny = ["get_support_state"]

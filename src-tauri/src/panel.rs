@@ -233,7 +233,7 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
         {
             Ok(window) => window,
             Err(error) => {
-                eprintln!("could not open the chat panel: {error}");
+                log::warn!("could not open the chat panel: {error}");
                 return;
             }
         },
@@ -248,13 +248,13 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
             LogicalPosition::new(0.0, 0.0),
             LogicalSize::new(PANEL_W, BAR_H),
         ) {
-            eprintln!("could not add the chat panel bar: {error}");
+            log::warn!("could not add the chat panel bar: {error}");
             let _ = window.destroy();
             return;
         }
     }
     if let Err(error) = move_page(app, &webview, &window) {
-        eprintln!("could not move the chat into the panel: {error}");
+        log::warn!("could not move the chat into the panel: {error}");
         let _ = window.destroy();
         return;
     }
@@ -282,6 +282,7 @@ pub fn open(app: &AppHandle, account: &str, thread: &str) {
         }
         None => (100, 100),
     };
+    crate::health::panel_opened();
     set_open(Some((account.to_string(), thread.to_string())));
     inbox::end_peek_for(app, account, thread);
     let _ = window.set_position(PhysicalPosition::new(x, y));
@@ -296,6 +297,7 @@ pub fn close(app: &AppHandle) {
     let Some((account, _)) = open_chat() else {
         return;
     };
+    crate::health::panel_closed();
     set_open(None);
     if let Ok(mut placed) = PLACED_BESIDE.lock() {
         *placed = None;
@@ -306,7 +308,7 @@ pub fn close(app: &AppHandle) {
     ) {
         let _ = webview.eval("window.__mewSetPanel && window.__mewSetPanel(false)");
         if let Err(error) = move_page(app, &webview, &main) {
-            eprintln!("could not move the chat back: {error}");
+            log::warn!("could not move the chat back: {error}");
         }
         let _ = shell::resize(&main);
     }
@@ -418,7 +420,7 @@ pub fn expand(app: &AppHandle) {
     };
     close(app);
     if let Err(error) = desktop::open_thread(app, &account, &thread) {
-        eprintln!("could not open the chat: {error}");
+        log::warn!("could not open the chat: {error}");
     }
     inbox::dismiss(app, &account, &thread);
 }

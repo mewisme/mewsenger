@@ -377,7 +377,13 @@ pub async fn translate_text(
         return Err("translation is off".into());
     }
     check(&texts)?;
-    translate_all(texts, prefs.translate_to.code()).await
+    translate_all(texts, prefs.translate_to.code())
+        .await
+        .inspect_err(|_| {
+            crate::telemetry::record(
+                crate::telemetry::Event::failure("action.failed").feature("translate"),
+            );
+        })
 }
 
 #[cfg(test)]

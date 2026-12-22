@@ -87,6 +87,14 @@ pub fn initial_state(configured: bool) -> UpdateState {
 }
 
 fn transition(app: &AppHandle, state: &Mutex<UpdateState>, result: UpdateResult) -> UpdateState {
+    if let UpdateResult::Failed(message) = result {
+        let code = if message == CHECK_FAILED {
+            "check"
+        } else {
+            "install"
+        };
+        crate::telemetry::record(crate::telemetry::Event::failure("update.failed").code(code));
+    }
     let next = match state.lock() {
         Ok(mut guard) => {
             let next = next_state(guard.clone(), result);
@@ -151,6 +159,14 @@ pub async fn install_update(
 /// An update that was downloaded and waits for the app to close.
 static STAGED: Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> = Mutex::new(None);
 
+/// The updater. Installing ends the process on the spot, so the run is marked
+/// as ended properly first.
+fn updater_for(app: &AppHandle) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
+    app.updater_builder()
+        .on_before_exit(crate::logging::end)
+        .build()
+}
+
 /// Looks for an update and records what it found.
 pub(crate) async fn check(app: &AppHandle, state: &Mutex<UpdateState>) -> UpdateState {
     check_found(app, state).await.0
@@ -167,7 +183,7 @@ async fn check_found(
 
     transition(app, state, UpdateResult::CheckStarted);
     let mut found = None;
-    let result = match app.updater() {
+    let result = match updater_for(app) {
         Ok(updater) => match updater.check().await {
             Ok(Some(update)) => {
                 let version = update.version.clone();
@@ -235,7 +251,7 @@ pub(crate) async fn install(app: &AppHandle, state: &Mutex<UpdateState>) -> Upda
         }
         app.restart()
     }
-    let update = match app.updater() {
+    let update = match updater_for(app) {
         Ok(updater) => updater.check().await,
         Err(error) => Err(error),
     };

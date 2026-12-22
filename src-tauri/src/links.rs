@@ -46,7 +46,7 @@ pub fn open_external<R: Runtime>(app: &AppHandle<R>, url: &Url) {
         return;
     };
     if let Err(err) = app.opener().open_url(target.as_str(), None::<&str>) {
-        eprintln!("could not open external link: {err}");
+        log::warn!("could not open external link: {err}");
     }
 }
 

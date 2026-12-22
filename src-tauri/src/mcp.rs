@@ -157,7 +157,7 @@ fn write_info(app: &AppHandle, mcp: &Mcp) {
         std::fs::rename(&tmp, &path)
     })();
     if let Err(error) = result {
-        eprintln!("could not save MCP connection info: {error}");
+        log::warn!("could not save MCP connection info: {error}");
     }
 }
 
@@ -513,7 +513,7 @@ pub fn sync(app: &AppHandle) {
             Err(_) => match tokio::net::TcpListener::bind(("127.0.0.1", 0)).await {
                 Ok(listener) => listener,
                 Err(error) => {
-                    eprintln!("could not start the MCP server: {error}");
+                    log::warn!("could not start the MCP server: {error}");
                     forget_server(&app, token.is_cancelled());
                     return;
                 }
@@ -535,7 +535,7 @@ pub fn sync(app: &AppHandle) {
             .with_graceful_shutdown(async move { shutdown.cancelled().await })
             .await;
         if let Err(error) = served {
-            eprintln!("the MCP server stopped: {error}");
+            log::warn!("the MCP server stopped: {error}");
         }
         forget_server(&app, token.is_cancelled());
     });

@@ -184,7 +184,7 @@ mod imp {
             )
         });
         if let Err(error) = result {
-            eprintln!("could not remove delivered toasts: {error}");
+            log::warn!("could not remove delivered toasts: {error}");
         }
     }
 
@@ -204,13 +204,13 @@ mod imp {
                     history.RemoveGroupedTagWithId(&tag, &group, &aumid)
                 };
                 if let Err(error) = removed {
-                    eprintln!("could not remove a delivered toast: {error}");
+                    log::warn!("could not remove a delivered toast: {error}");
                 }
             }
             Ok(())
         });
         if let Err(error) = result {
-            eprintln!("could not clear delivered toasts: {error}");
+            log::warn!("could not clear delivered toasts: {error}");
         }
     }
 }

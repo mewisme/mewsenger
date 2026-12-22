@@ -25,6 +25,7 @@ import {
 import { useMotion } from "@/lib/motion";
 import { HeadsRing } from "@/ui/heads-ring";
 import { SettingRow, SwitchRow } from "@/ui/setting-row";
+import { ReportDialog, ReportRow, SupportNotices, useSupport } from "@/ui/support";
 import { UpdatesSection } from "@/ui/updates-section";
 
 const THEMES: Theme[] = ["system", "light", "dark"];
@@ -87,6 +88,8 @@ export function Settings({ version }: { version: string }) {
   const [diagnostics, setDiagnostics] = useState<Record<string, unknown> | null>(null);
   const [copied, setCopied] = useState(false);
   const [testStatus, setTestStatus] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const support = useSupport(() => setError(t("settings.saveFailed")));
 
   useEffect(() => {
     let active = true;
@@ -186,6 +189,7 @@ export function Settings({ version }: { version: string }) {
             {error && (
               <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
             )}
+            <SupportNotices support={support} onReport={() => setReporting(true)} />
             <TabsContent value="general" className="flex flex-col gap-4">
               <Section title={t("general.appearance")} hint={t("general.appearanceHint")}>
                 <SettingRow id="pref-language" label={t("general.language")} hint={t("general.languageHint")}>
@@ -350,6 +354,10 @@ export function Settings({ version }: { version: string }) {
                   label={t("privacy.hideAvatars")} hint={t("privacy.hideAvatarsHint")} />
                 <PrefSwitch controls={controls} pref="redact_mode" id="pref-redact" fallback={false}
                   label={t("privacy.redact")} hint={t("privacy.redactHint")} />
+                {support.state?.telemetry_available && (
+                  <SwitchRow id="pref-telemetry" label={t("privacy.telemetry")} hint={t("privacy.telemetryHint")}
+                    checked={support.state.telemetry === true} onChange={support.setConsent} />
+                )}
               </Section>
             </TabsContent>
             <TabsContent value="notifications" className="flex flex-col gap-4">
@@ -376,10 +384,15 @@ export function Settings({ version }: { version: string }) {
             </TabsContent>
             <TabsContent value="about" className="flex flex-col gap-4">
               <AboutSection version={version} />
+              <ReportRow onReport={() => setReporting(true)} />
             </TabsContent>
           </div>
         </ScrollArea>
       </Tabs>
+      {reporting && (
+        <ReportDialog uploadAvailable={support.state?.upload_available === true}
+          onClose={() => setReporting(false)} />
+      )}
     </main>
   );
 }
