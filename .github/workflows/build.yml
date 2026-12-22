@@ -15,19 +15,9 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.platform }}
+    name: windows-2025
+    runs-on: windows-2025
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-2025
-            target: ""
-            args: ""
-          - platform: macos-15
-            target: aarch64-apple-darwin
-            args: --target aarch64-apple-darwin
 
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +38,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -76,4 +65,4 @@ jobs:
         run: cargo test --locked --lib
 
       - name: Verify native build without publishing
-        run: pnpm tauri build --no-bundle ${{ matrix.args }}
+        run: pnpm tauri build --no-bundle

@@ -52,7 +52,7 @@ pnpm (workspace) + Node, Vite, TypeScript, Rust stable (edition 2021), Tauri CLI
 - Vitest (`vitest.config.ts`) runs `src-tauri/src/**/*.test.mjs`, `scripts/**/*.test.mjs`, `src/**/*.test.{ts,tsx}` (jsdom-style via testing-library for React).
 - Inject parts are tested by evaluating the joined script in `node:vm` with fakes (`fake-element.mjs`, `listeners.mjs`); spread vm-realm arrays/objects before `assert.deepEqual`; passing `undefined` re-applies defaults, use `null` for "absent". Coverage only instruments `src/**/*.{ts,tsx}`.
 - Rust unit tests live inline (`#[cfg(test)]`) in modules; `ipc-surface.test.mjs` pins the IPC surface, so update it when adding commands.
-- Windows GUI checks: `scripts/verify-windows-shell.ps1`; CI `build.yml` verifies on Windows (and macOS).
+- Windows GUI checks: `scripts/verify-windows-shell.ps1`; CI `build.yml` verifies on Windows.
 
 
 <!-- CODEGRAPH_START -->
