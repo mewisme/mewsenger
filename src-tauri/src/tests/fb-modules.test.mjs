@@ -25,6 +25,40 @@ test('a module that does not look as expected is left alone', () => {
   assert.equal(p.window.__mewModules().MWDesktopNotifications, 'shape-mismatch');
 });
 
+const diags = (p) => p.events
+  .filter(({ event }) => event.kind === 'diag')
+  .map(({ event }) => JSON.parse(JSON.stringify(event)));
+
+test('a failed hook is reported once per page, a working or unapplied one not at all', () => {
+  const p = createPage();
+  p.installLoader();
+  p.define('useMWLSChatPopperUpper', () => {});
+  p.define('useMWLSChatPopperUpper', () => {});
+  p.define('MWDesktopNotifications', (global, require, module, exports) => { exports.somethingElse = 1; });
+  p.run('MWDesktopNotifications');
+  p.run('MWDesktopNotifications');
+  assert.deepEqual(diags(p), [
+    { kind: 'diag', what: 'hook_failed', feature: 'useMWLSChatPopperUpper', code: 'no-match' },
+    { kind: 'diag', what: 'hook_failed', feature: 'MWDesktopNotifications', code: 'shape-mismatch' },
+  ]);
+
+  const working = createPage();
+  working.installLoader();
+  working.define('MWDesktopNotifications', (global, require, module, exports) => {
+    exports.triggerLocalNotification = () => {};
+  });
+  working.run('MWDesktopNotifications');
+  assert.deepEqual(diags(working), []);
+});
+
+test('a rewrite the page refuses is reported as blocked', () => {
+  const p = createPage();
+  p.installLoader();
+  p.define('useMWLSChatPopperUpper', popperFactory());
+  p.appended[0].onerror();
+  assert.deepEqual(diags(p), [{ kind: 'diag', what: 'hook_failed', feature: 'useMWLSChatPopperUpper', code: 'blocked' }]);
+});
+
 test('modules without a hook go through the loader untouched', () => {
   const p = createPage();
   p.installLoader();

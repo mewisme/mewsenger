@@ -53,6 +53,7 @@ a module: do not declare a name an earlier part already uses.
 | 97-wide | Lifts Facebook's page width cap so wide screens are filled |
 | 98-selection | Spell check switch, double-click to reply |
 | 99-context-menu | Right-click on a chat or message opens Messenger's own menu |
+| 99-diagnostics | Reports to the app when a chat no longer looks as the parts expect |
 
 Parts that act on a Settings choice read it with `mewPrefs` and follow changes
 at once; the keys are in `26-prefs.js` and `prefs.rs`.

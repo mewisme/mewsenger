@@ -16,7 +16,17 @@ const fbModules = (() => {
   const rewrites = new Map();
   const rewritten = new Map();
   const states = new Map();
-  const mark = (name, value) => states.set(name, value);
+  // A hook that ended this way is reported, once per page. One still unapplied
+  // (Facebook has not defined or run the module) is no failure.
+  const FAILED = ['shape-mismatch', 'no-match', 'blocked'];
+  const reported = new Set();
+  const mark = (name, value) => {
+    states.set(name, value);
+    if (FAILED.includes(value) && !reported.has(name)) {
+      reported.add(name);
+      send({ kind: 'diag', what: 'hook_failed', feature: name, code: value });
+    }
+  };
   const run = (hook, value) => {
     try { return hook(value) === true; } catch { return false; }
   };

@@ -130,6 +130,10 @@ if (!window.opener && typeof window.setTimeout === 'function' && typeof window.s
         try {
           window.sessionStorage.setItem(STORE_KEY, JSON.stringify({ at: Date.now(), reason }));
         } catch { /* Without storage the limit cannot be kept; the reload still helps. */ }
+        const code = reason === ERROR_SCREEN ? 'chats_error'
+          : reason === STUCK ? 'chats_stuck'
+          : reason.startsWith('slept') ? 'slept' : 'socket_down';
+        send({ kind: 'diag', what: 'page_reloaded', code });
         location.reload();
         return;
       }

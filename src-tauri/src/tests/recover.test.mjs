@@ -25,7 +25,7 @@ function recoverPage({
   const clock = { now };
   const timers = [];
   const handlers = new Listeners();
-  const state = { reloads: 0, text: '', answers, online };
+  const state = { reloads: 0, text: '', answers, online, reported: [] };
   const box = {
     get textContent() { return state.text; },
     getBoundingClientRect: () => ({ width: 100 }),
@@ -43,7 +43,12 @@ function recoverPage({
       setItem: (key, value) => storage.set(key, String(value)),
     },
     __MEW_SITE__: site,
-    __TAURI_INTERNALS__: { invoke: () => Promise.resolve() },
+    __TAURI_INTERNALS__: {
+      invoke: (name, { event }) => {
+        if (event.what === 'page_reloaded') state.reported.push([event.code, state.reloads]);
+        return Promise.resolve();
+      },
+    },
   };
   window.top = window;
   if (prefs) window.__MEW_PREFS = prefs;
@@ -222,6 +227,27 @@ test('waits while offline or while Facebook does not answer', async () => {
   page.state.answers = true;
   await page.advance(10_000);
   assert.equal(page.state.reloads, 1);
+});
+
+test('each reload is reported with its reason, just before it', async () => {
+  const slept = recoverPage();
+  await sleepThrough(slept);
+  await slept.advance(60_000);
+  assert.deepEqual(slept.state.reported, [['slept', 0]]);
+
+  const down = recoverPage();
+  const live = new down.window.WebSocket('wss://gateway.facebook.com/ws/realtime');
+  live.fire('open');
+  live.fire('close');
+  await down.advance(3 * 60_000);
+  assert.deepEqual(down.state.reported, [['socket_down', 0]]);
+
+  const screen = recoverPage();
+  const exports = errorScreen(screen);
+  await screen.advance(40_000);
+  exports.default(new Error('x'));
+  await screen.advance(60_000);
+  assert.deepEqual(screen.state.reported, [['chats_error', 0]]);
 });
 
 const errorScreen = (page) => page.defineAndRun('getMWErrorDefinition', (global, require, module, exports) => {
