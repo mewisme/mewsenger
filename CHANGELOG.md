@@ -2,6 +2,12 @@
 
 Generated from the commit history by pnpm changelog when a release is prepared.
 
+## [0.5.2](https://github.com/mewisme/mewsenger/compare/v0.5.1...v0.5.2) - 2026-12-23
+
+### Bug fixes
+
+- **heads:** one click on a head closes the chat panel instead of reopening it ([359d9ad](https://github.com/mewisme/mewsenger/commit/359d9ad))
+
 ## [0.5.1](https://github.com/mewisme/mewsenger/compare/v0.5.0...v0.5.1) - 2026-12-22
 
 ### Features
