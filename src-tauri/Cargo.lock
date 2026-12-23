@@ -2527,7 +2527,7 @@ dependencies = [
 
 [[package]]
 name = "mewsenger"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "axum",
  "base64 0.23.1",
